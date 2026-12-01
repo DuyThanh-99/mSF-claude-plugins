@@ -61,6 +61,17 @@ New clone: run `erp-sf-init` in it to write `CLAUDE.md`.
 
 Choose the **local** scope to enable it only in the project you run it from.
 
+### Update
+
+To get a newer version after a PR is merged, in Claude Code:
+
+```
+/plugin marketplace update msf-claude-plugins
+/reload-plugins
+```
+
+`/plugin` shows the installed version next to `erp-sf`. If it still shows the old one, run `claude plugin update erp-sf@msf-claude-plugins --scope local` in your terminal from the project (use the scope you installed with), then restart Claude Code.
+
 Requires `jq` (`brew install jq`; macOS 15 and later ship it). Without it the guard hooks cannot read the target org, so they ask before anything that looks like an org write, commit or push.
 
 ## Develop
@@ -71,4 +82,6 @@ Load the plugin straight from this folder, without installing it:
 claude --plugin-dir ~/mSF-claude-plugins/erp-sf
 ```
 
-Before merging a change, run [the smoke test](erp-sf/SMOKE-TEST.md). Installed from this local folder, edits apply after `/reload-plugins`. Installed from GitHub, run `/plugin marketplace update msf-claude-plugins` after pushing, then `/reload-plugins`.
+Before merging a change, run [the smoke test](erp-sf/SMOKE-TEST.md). Installed from this local folder, edits apply after `/reload-plugins`.
+
+**Bump the version in every PR teammates should receive.** `erp-sf/.claude-plugin/plugin.json` sets `version`, and an install from GitHub stays on that version until the number changes, so a merged PR that leaves it alone never reaches anyone. Use `0.x.y`: raise `y` for fixes and `x` for new features (0.2.0 added the `demo` skill). An install from the local folder ignores the version.

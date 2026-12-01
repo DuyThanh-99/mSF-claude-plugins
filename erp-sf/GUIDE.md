@@ -211,6 +211,6 @@ Commands that only read (`sf data query`, `sf org display`, `sf project retrieve
 
 ## 6. Updates
 
-Get the latest plugin with `/plugin marketplace update msf-claude-plugins`, then `/reload-plugins`.
+Get the latest plugin with `/plugin marketplace update msf-claude-plugins`, then `/reload-plugins`. If `/plugin` still shows the old version next to `erp-sf`, run `claude plugin update erp-sf@msf-claude-plugins` in your terminal and restart Claude Code. See the README's Update section.
 
 The four forcedotcom plugins are pinned to one sf-skills release. They change only when someone bumps the pin in a PR to this repo (see the README).
