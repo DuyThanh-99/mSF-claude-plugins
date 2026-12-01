@@ -20,6 +20,7 @@ Private Claude Code plugins.
 | skill `sprint-planner` (`/erp-sf:sprint-planner`) | Plan PRD-backed Feature/Demo children for LT epics, preview before Jira writes |
 | skill `ci-fix` (`/erp-sf:ci-fix <run URL or log>`) | Fetch the failing CI log, classify it against `reference/ci-gotchas.md`, decide if the branch caused it, reproduce, fix without committing, report |
 | skill `org-investigate` (`/erp-sf:org-investigate <ticket> [alias] [login URL]`) | Read-only root-cause investigation in a customer or shared org: pin its package version to a git tag, collect evidence, report |
+| skill `demo` (`/erp-sf:demo <feature> [AC ids] [--org <alias>]`) | Records an MP4 demo of a built feature from its ACs: scenarios you approve, data set up and checked, a passing dry run, then the video with captions and `chapters.txt`. Shared orgs need your yes |
 | skill `verify` (`/erp-sf:verify`) | Drives the change end to end in the `local_manabie` scratch org UI (headless Playwright, `sf org open` login) and reports evidence |
 | skills `grill-with-docs`, `grilling`, `domain-modeling`, `pr`, `writing-for-agents`, `to-spec`, `diagnosing-bugs` | Copied from mattpocock/skills (MIT, see `erp-sf/THIRD_PARTY_NOTICES.md`) |
 | skill `ext-move-playbook` | Move a trigger, Apex or LWC/Aura override from Main to Ext, or roll it back |
@@ -34,7 +35,8 @@ Private Claude Code plugins.
 | MCP `sf-local` | Salesforce DX MCP, read/write, only the `local_org` option's org |
 | MCP `sf-shared` | Salesforce DX MCP, SOQL only, the `shared_read_orgs` option's orgs |
 | MCP `atlassian` | Atlassian Rovo MCP, v2 endpoint `https://mcp.atlassian.com/v2/mcp`, used by `sprint-planner`, `create-tdd` and `prd-to-feature`. Run `/mcp` once and authenticate `atlassian` (OAuth, your own Jira/Confluence permissions) |
-| `bin/` | On the Bash tool's PATH: `golden-rule`, `perm-check`, `file-count [--compare]`, `mlocal`, `erp-sf-init` (writes the repo's `CLAUDE.md`), `erp-sf-root`, `sf-mcp` |
+| `bin/` | On the Bash tool's PATH: `golden-rule`, `perm-check`, `file-count [--compare]`, `sf-demo <demo.mjs> [--org <alias>] [--dry-run] [--confirm-shared]`, `mlocal`, `erp-sf-init` (writes the repo's `CLAUDE.md`), `erp-sf-root`, `sf-mcp` |
+| `lib/local-org.bash` | The one definition of a local scratch org, used by the guard, `sf-demo` and the demo kit |
 | `mlocal/` | mlocal code; per-machine config stays in `~/.manabie-local/config.env` (see `mlocal/GUIDE.md`) |
 
 Installing `erp-sf` also installs these Salesforce plugins, re-listed here from [forcedotcom/sf-skills](https://github.com/forcedotcom/sf-skills) (Apache-2.0) and fetched from that repo: `salesforce-development`, `experience-lwc`, `salesforce-code-quality`, `dx-org-lifecycle`. They are pinned to sf-skills release `1.71.0` (`ref` + `sha` in `.claude-plugin/marketplace.json`), so an upstream change reaches teammates only through a PR here. To upgrade, set both `ref` and `sha` to a newer release tag and its commit, and read the upstream diff first, especially hooks and `.mcp.json`. To add another, list it in `.claude-plugin/marketplace.json` with a pinned `git-subdir` source and add it to `dependencies` in `erp-sf/.claude-plugin/plugin.json`. If `erp-sf` is already installed, install the new one directly: `claude plugin install <name>@msf-claude-plugins --scope local`.
@@ -69,4 +71,4 @@ Load the plugin straight from this folder, without installing it:
 claude --plugin-dir ~/mSF-claude-plugins/erp-sf
 ```
 
-Installed from this local folder, edits apply after `/reload-plugins`. Installed from GitHub, run `/plugin marketplace update msf-claude-plugins` after pushing, then `/reload-plugins`.
+Before merging a change, run [the smoke test](erp-sf/SMOKE-TEST.md). Installed from this local folder, edits apply after `/reload-plugins`. Installed from GitHub, run `/plugin marketplace update msf-claude-plugins` after pushing, then `/reload-plugins`.
