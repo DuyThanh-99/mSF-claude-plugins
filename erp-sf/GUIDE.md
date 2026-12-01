@@ -12,7 +12,7 @@ This guide covers setup and day-to-day use. For a one-line description of every 
 
 ### Once per machine
 
-1. **Install the tools.** You need `jq`, `sf`, `node`, `python3` and `git`; `jq` is the one people miss (`brew install jq`). Without `jq` the guards can't read which org a command targets, so they ask about every org write, commit and push.
+1. **Install the tools.** You need `jq`, `sf`, `node`, `python3` and `git`; `jq` is the one people miss (`brew install jq`). Recording demos also needs `ffmpeg` (`brew install ffmpeg`). Without `jq` the guards can't read which org a command targets, so they ask about every org write, commit and push.
 2. **Install the plugin.** In Claude Code:
    ```
    /plugin marketplace add DuyThanh-99/mSF-claude-plugins
@@ -63,6 +63,7 @@ There are two kinds of skills.
 | `/erp-sf:ci-fix <Actions run URL>` | Find why a CI run failed and fix it on the branch (you can paste the log instead of a URL) |
 | `/erp-sf:org-investigate LT-12345 [alias] [login URL]` | Find the root cause of a bug in a customer, preprod or staging org, read-only |
 | `/erp-sf:golden-rule [--all]` | Check that nothing in Main names an Ext component |
+| `/erp-sf:demo <feature> [AC ids] [--org <alias>]` | Record an MP4 demo of a built feature from its ACs, with captions and chapters |
 
 **Skills Claude loads when the work matches.** You can still call them by name, for example `/erp-sf:sprint-planner`, or just ask in plain words:
 
@@ -150,6 +151,21 @@ This is read-only. It matches the org's installed package version to a git tag, 
 
 Ask "move `<Trigger/Class/Override>` to Ext" (or "roll back the Ext move of ..."). `ext-move-playbook` covers the steps, the grants and the golden-rule check for each kind of component.
 
+### Record a demo of a feature
+
+```
+/erp-sf:demo order-change AC-1 AC-3
+```
+
+Give it the feature slug (its `.scratch/<feature>/spec.md`) or the spec path, optionally the ACs to show, and `--org <alias>`; without `--org` it asks which connected org, defaulting to `local_manabie`. Everything goes in `.scratch/<feature>/demo/`. It stops for you at each gate:
+
+1. **Scenarios (you approve):** `scenarios.feature` in Gherkin, one scenario per AC, plus a data plan saying which records exist and which must be created. Edit the file if you like; it's the source of truth.
+2. **Data:** creates only what's missing (IDs go in `data-setup.md`) and proves every `Given` with a query (`data-check.md`).
+3. **Dry run:** `sf-demo .scratch/<feature>/demo/demo.mjs --dry-run` runs every step with a check per `Then`, without recording. It prints pass/FAIL per check and leaves `check-failed.png` on a failure.
+4. **Record:** `sf-demo .scratch/<feature>/demo/demo.mjs` gives `<feature>-demo.mp4` and `chapters.txt`, ready for the PR or Jira.
+
+**In a shared org** (staging, preprod, a partner sandbox) every Save or Submit in the demo is a real write. The skill lists the writes and asks you first, `sf-demo` needs `--confirm-shared`, and the guard asks again. Clean up afterwards from `data-setup.md`.
+
 ### Keep the local org working
 
 | When | Run |
@@ -168,6 +184,7 @@ When a guard asks first, Claude Code shows a confirmation with the reason. Appro
 | A command writes to an org that isn't local, through `-o`, `ORG=`, a script argument, `sf config set target-org` or `sf alias set` | you meant to change that shared org. Shared orgs are read-only by default |
 | A write names no org and your default org isn't local | the same; or rerun it with `-o local_manabie` |
 | The target org comes from a variable (`-o $ORG`) | you know where the variable points |
+| `sf-demo` or a demo script on an org that isn't local | you approved the writes the demo makes in that org (the `demo` skill lists them) |
 | `sf package version create` | you meant to build a package on the shared Dev Hub |
 | `git commit` or `git push` | you asked for it in this conversation |
 
@@ -185,6 +202,9 @@ Commands that only read (`sf data query`, `sf org display`, `sf project retrieve
 | `mlocal`: "REPO_ROOT ... is not the erp-salesforce repo" | run it inside the clone, or set `REPO_ROOT` in `~/.manabie-local/config.env` |
 | `mlocal`: "no config.env on this machine" | "Set up a new machine" in [mlocal/GUIDE.md](mlocal/GUIDE.md) |
 | `mlocal cert`: "could not start Chromium" | in the repo: `npx playwright install chromium` |
+| `sf-demo` exits 3: "not a local scratch org" | a shared org needs your approval of its writes, then `--confirm-shared` |
+| `sf-demo`: "ffmpeg not found" or "No playwright" | `brew install ffmpeg`; `npm install` in the repo |
+| `sf-demo` dry run: `FAIL  AC-n ...` | open `check-failed.png`. A selector or timing problem: fix `demo.mjs`. The app doesn't do what the AC says: that's a bug to report, not a demo to fix |
 | `mlocal data` reports `unresolved-refs` | run `mlocal data` again; if the count stays, the sample data points at an object mlocal skips (`SKIP_TYPES` in `mlocal/steps/40-data.py`) |
 | `mlocal sync` warns "staging does not know some ids" | the ids listed after `missing=` aren't in staging yet; ask before inserting anything there |
 | `CLAUDE.md` differs from the template | `erp-sf-init` shows the diff; `--force` replaces it (the old file is kept as `.bak`) |

@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Records a demo: runs a demo script written with skills/demo/demo-kit.mjs, then converts the
+# recording to MP4 with chapter timestamps.
+#   sf-demo <path/to/demo.mjs> [--org <alias>] [--dry-run] [--confirm-shared]
+#     --org <alias>     any connected org (default local_manabie); also --org=<alias> and -o <alias>
+#     --dry-run         run every step and check without recording; must pass before a real recording.
+#                       Leaves an earlier recording (demo.webm, the MP4, chapters) in place.
+#     --confirm-shared  required for an org that is not a local scratch org (lib/local-org.bash): the demo
+#                       clicks through the real UI, so a Save in the script is a real write in that org
+# Output, next to the script: checks.json, check-failed.png on a failed check; when recording also
+# demo.webm, <feature>-demo.mp4 (1280 px wide, loading time trimmed), chapters.txt. A recording whose
+# script fails is still converted, so you can see where it went wrong.
+# (<feature> = the folder above the script's folder, e.g. .scratch/<feature>/demo/demo.mjs).
+# Exit: 0 done; 1 a check or the script failed, or conversion failed; 2 usage or setup problem;
+#       3 a shared org without --confirm-shared.
+set -uo pipefail
+export PATH="/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+if ! command -v node >/dev/null; then nvm_bin=$(ls -d "$HOME"/.nvm/versions/node/*/bin 2>/dev/null | sort -V | tail -1); [ -n "$nvm_bin" ] && export PATH="$nvm_bin:$PATH"; fi
+plugin="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=../lib/local-org.bash
+source "$plugin/lib/local-org.bash"
+
+usage="usage: sf-demo <demo.mjs> [--org <alias>] [--dry-run] [--confirm-shared]"
+[ $# -ge 1 ] || { echo "$usage" >&2; exit 2; }
+script=$1; shift
+org=local_manabie; dry=0; confirm=0
+while [ $# -gt 0 ]; do case "$1" in
+  --org|-o) [ $# -ge 2 ] && [ -n "$2" ] || { echo "$1 needs an org alias. $usage" >&2; exit 2; }; org=$2; shift 2 ;;
+  --org=*) org=${1#--org=}; [ -n "$org" ] || { echo "--org= needs an org alias. $usage" >&2; exit 2; }; shift ;;
+  --dry-run) dry=1; shift ;;
+  --confirm-shared) confirm=1; shift ;;
+  *) echo "unknown option $1. $usage" >&2; exit 2 ;; esac; done
+[ -f "$script" ] || { echo "No demo script at $script." >&2; exit 2; }
+
+if ! org_is_local "$org" && [ $confirm -eq 0 ]; then
+  echo "'$org' is not a local scratch org. The demo drives the real UI there; rerun with --confirm-shared once the user has approved the writes it makes." >&2
+  exit 3
+fi
+sf org display -o "$org" --json >/dev/null 2>&1 || { echo "Org '$org' is not connected or its session expired: sf org login web -a $org" >&2; exit 2; }
+
+root=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "Run inside erp-salesforce." >&2; exit 2; }
+[ -d "$root/node_modules/playwright" ] || { echo "No playwright in $root/node_modules; run npm install." >&2; exit 2; }
+[ $dry -eq 1 ] || command -v ffmpeg >/dev/null || { echo "ffmpeg not found (brew install ffmpeg)." >&2; exit 2; }
+script=$(cd "$(dirname "$script")" && pwd)/$(basename "$script")
+out=$(dirname "$script")
+feature=$(basename "$(dirname "$out")")
+kit="$plugin/skills/demo/demo-kit.mjs"
+run() {  # $@ = extra env; the kit refuses a shared org unless DEMO_CONFIRM_SHARED=1
+  (cd "$root" && env REPO_ROOT="$root" DEMO_OUT="$out" DEMO_ORG="$org" DEMO_KIT="$kit" \
+    DEMO_CONFIRM_SHARED="$confirm" "$@" node "$script")
+}
+
+rm -f "$out/checks.json" "$out/check-failed.png"
+if [ $dry -eq 1 ]; then
+  echo "Dry run of $script against ${org} (no recording)..." >&2
+  run DEMO_DRY=1; rc=$?
+  [ -f "$out/checks.json" ] && node -e 'for (const c of require(process.argv[1])) console.log(`${c.ok ? "pass" : "FAIL"}  ${c.label}${c.detail ? ` (${c.detail})` : ""}`)' "$out/checks.json"
+  if [ $rc -eq 0 ]; then echo "Dry run passed: ready to record."
+  else echo "Dry run failed (exit $rc)$([ -f "$out/check-failed.png" ] && echo "; see $out/check-failed.png")." >&2; exit 1; fi
+  exit 0
+fi
+
+rm -f "$out/demo.webm" "$out/chapters.json" "$out/chapters.txt"
+echo "Recording $script against ${org}..." >&2
+run; rc=$?
+[ -f "$out/demo.webm" ] || { echo "No recording produced (script exit $rc)." >&2; exit 1; }
+[ $rc -eq 0 ] || echo "Script failed (exit $rc); converting the partial recording for debugging$([ -f "$out/check-failed.png" ] && echo "; see $out/check-failed.png")." >&2
+
+mp4="$out/$feature-demo.mp4"
+# Drop the login/loading time before the org was ready (the kit records it as "start").
+start=0
+[ -f "$out/chapters.json" ] && start=$(node -p 'require(process.argv[1]).start||0' "$out/chapters.json" 2>/dev/null || echo 0)
+ffmpeg -loglevel error -y -ss "$start" -i "$out/demo.webm" -vf "scale=1280:-2" -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$mp4" \
+  || { echo "ffmpeg conversion failed; WebM kept at $out/demo.webm" >&2; exit 1; }
+
+if [ -f "$out/chapters.json" ]; then
+  node -e 'const c=require(process.argv[1]);const f=s=>`${String(Math.floor(s/60)).padStart(2,"0")}:${String(Math.floor(s%60)).padStart(2,"0")}`;console.log(c.chapters.map(x=>`${f(Math.max(0,x.t-c.start))} ${x.title}`).join("\n"))' "$out/chapters.json" > "$out/chapters.txt"
+fi
+dur=$(ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 "$mp4" 2>/dev/null | cut -d. -f1)
+echo "Video: $mp4 (${dur:-?}s)"
+[ -f "$out/chapters.txt" ] && { echo "Chapters:"; cat "$out/chapters.txt"; }
+[ $rc -eq 0 ] || exit 1
+exit 0
