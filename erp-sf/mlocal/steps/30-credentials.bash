@@ -3,9 +3,17 @@
 # (never touches the repo working tree).
 set -euo pipefail
 source "${ML_CODE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}/lib/common.bash"
+no_args "$@"
+require_local_org
+require_repo
 log "Credentials: external credential, named credentials, principal access"
 
-n=$(sfq_tooling "SELECT Id FROM Certificate WHERE DeveloperName='$CERT_NAME'" | jq -r '.result.totalSize // 0')
+# A blank value would deploy without an error and only show up later, as a refused callout.
+blank=""
+for v in CERT_NAME JWT_ISS JWT_ORG_ID JWT_MANABIE_ID ADMIN_URL WEBAPI_URL; do [ -n "${!v:-}" ] || blank="$blank $v"; done
+[ -z "$blank" ] || die "blank in config.env:$blank"
+
+n=$(sfq_tooling_count "SELECT Id FROM Certificate WHERE DeveloperName='$CERT_NAME'")
 [ "$n" -ge 1 ] || die "certificate $CERT_NAME missing - run: mlocal cert"
 
 SRC="$REPO_ROOT/outside-packages/connections/main/default"

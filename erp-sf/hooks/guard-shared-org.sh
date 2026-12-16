@@ -1,18 +1,29 @@
 #!/usr/bin/env bash
-# PreToolUse(Bash): ask before any command that writes to a Salesforce org other than a
-# local scratch org (alias prefix from the local_org_prefixes option, default local_, or a
-# username ending in @example.com).
-# Writes: deploy/validate, delete source, package install/version create, data writes,
-# anonymous Apex and Apex test runs, permission-set assignment, sandbox create/delete/refresh,
-# non-GET REST calls, changing the default org or an alias, repo scripts, make targets that
-# deploy/sync/load, mlocal steps, and demos: sf-demo and running a demo script directly with node
-# (both click through the real UI, dry runs included; without an org they target local_manabie).
-# A program written with a quoted path ("/usr/local/bin/sf" ...) counts the same as a bare one.
-# Every org the command names must be local: -o/--target-org values, `sf config set target-org X`,
-# `sf alias set a=X`, ORG=/ORG_ALIAS= assignments, and script arguments that are known org aliases,
-# usernames or shared org names. A write that names no org is checked against the default org
-# (SF_TARGET_ORG, then .sf/config.json walking up, then ~/.sf; ORG_ALIAS from config.env for mlocal).
-# Runs under macOS /bin/bash 3.2: no associative arrays, no mapfile.
+# PreToolUse(Bash): ask before any command that
+#   1. writes to a Salesforce org other than a local scratch org (lib/local-org.bash says which are), or
+#   2. reaches the shared Manabie staging backend (mlocal all/sync/student/reset, make sync-local-data),
+#      whatever the org: the mapping there is shared and the last writer wins.
+#
+# Writes: deploy/validate/cancel, delete source, package installs and Dev Hub package changes, data writes,
+# anonymous Apex and test runs, trace flags (apex tail log), agent publish/activate, users and passwords,
+# permission-set assignment, sandbox create/delete/refresh, non-GET REST calls, changing the default org or
+# an alias, repo scripts, make targets that deploy/sync/load, mlocal and its step files, and demos (sf-demo,
+# or a demo script run with node: both click through the real UI, dry runs included). Node and Python
+# scripts under scripts/ count when they name an org.
+#
+# How it decides: lib/shell-writes.pl parses the command like a shell would and prints what it writes to;
+# this file judges those orgs with lib/local-org.bash. What names the org depends on the program:
+#   sf, sf-demo   -o/--target-org/--org, `config set target-org X`, `alias set a=X`
+#   make          ORG=/ORG_ALIAS=/USERNAME=/o=/org=
+#   scripts       those flags and assignments, or an argument that is a known org
+#   mlocal        ORG_ALIAS=, then config.env, then the local_org option (it has no -o)
+# A write that names none uses the default org: SF_TARGET_ORG, then .sf/config.json walking up from the
+# folder the command has cd'ed to, then ~/.sf.
+#
+# A hook that fails or times out (10 s) lets the command through, so everything here fails towards asking: no
+# jq, input jq can't read, a missing file, or a parser that stops or takes over 6 s all ask about anything
+# that looks like a write. Out of reach: what a script file does, and raw HTTP calls such as curl.
+# Cases: tests/guards.sh. Runs under macOS /bin/bash 3.2: no associative arrays, no mapfile.
 set -u
 export PATH="/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
@@ -22,152 +33,67 @@ json_str() {  # JSON string literal without jq
   printf '"%s"' "$s"
 }
 ask() {
-  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":%s}}\n' "$(json_str "$1")"
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":%s}}\n' "$(json_str "erp-sf guard: $1")"
   exit 0
 }
 
-S='(^|[^[:alnum:]_.-])'      # start-of-word guard
-Q='(\\?["'"'"'])?'          # optional closing quote after a quoted program path (\" in raw JSON without jq)
-T='[[:space:]:]+'            # sf accepts both "project deploy start" and "project:deploy:start"
-bin="${S}([^[:space:]\"'\`;|&()]*/)?(sf|sfdx)${Q}[[:space:]]+"
-sf_verbs="(project${T}(deploy${T}(start|validate|quick|resume)|delete${T}source)|package${T}(install|uninstall|version${T}(create|promote))|(texei${T})?data${T}(create|update|delete|upsert|import|bulk|tree${T}import)|apex${T}run|org${T}(assign|(create|delete|refresh|resume|clone)${T}sandbox|delete${T}scratch)|community${T}publish)"
-force_verbs="force:(source:(deploy|push|delete)|mdapi:deploy|package:(install|uninstall|version:create)|data:|apex:execute|apex:test:run|user:permset:assign|org:delete)"
-sf_write="${bin}(${sf_verbs}|${force_verbs})"
-api_call="${bin}api${T}request${T}(rest|graphql)"
-api_write="(--method|-X)[=[:space:]]+[\"']?(POST|PUT|PATCH|DELETE)|mutation"
-# Changing what the default org or an alias points at redirects every later command.
-config_set="${bin}((force:)?config${T}set|alias${T}set|force:alias:set)"
-script_run="${S}([^[:space:]\"'\`;|&()]*/)?scripts/[^[:space:]\"';|&]+\.(bash|sh)${Q}([[:space:]]|$)"
-make_write="${S}make([[:space:]]+[^[:space:];|&]+)*[[:space:]]+([[:alnum:]_.][^[:space:];|&=]*)?(deploy|push|sync|start|seed|load|import|assign|install|setup|data|delete)[^[:space:];|&=]*([[:space:]]|$)"
-mlocal_write="${S}([^[:space:]\"'\`;|&()]*/)?mlocal${Q}[[:space:]]+(all|perm|permissions|cert|creds|credentials|data|fix|fixups|sync|student|reset)([[:space:]]|$)"
-demo_run="${S}([^[:space:]\"'\`;|&()]*/)?sf-demo${Q}([[:space:]]|$)"
-# A demo script run without sf-demo: DEMO_* settings, or node on a demo script or the kit.
-demo_direct="(^|[[:space:]])DEMO_(ORG|KIT|OUT|DRY|CONFIRM_SHARED)=|${S}node${Q}[[:space:]]+([^;|&]*[[:space:]])?[^[:space:];|&]*(/demo/[^[:space:];|&/]+|demo-kit)\.m?js"
-
-is_write() {  # $1 = command text
-  [[ "$1" =~ $sf_write || "$1" =~ $config_set || "$1" =~ $script_run || "$1" =~ $make_write || "$1" =~ $mlocal_write || "$1" =~ $demo_run || "$1" =~ $demo_direct ]] && return 0
-  [[ "$1" =~ $api_call && "$1" =~ $api_write ]] && return 0
-  return 1
+# Anything that could be a write names one of these. Most commands don't, and stop here.
+hint='sfdx|sf|salesforce/cli|mlocal|make|scripts/|steps/|/demo/|demo-kit|DEMO_[A-Z]+=|sync_local_data|update_sf_|\.(ba|z)?sh'
+# A rough test for when the command can't be parsed: it looks at whole lines, with quotes, commas and brackets
+# read as spaces, and leans towards asking.
+w='(^|[^[:alnum:]_.-])'; e='([[:space:];&|]|$)'
+rough="${w}(sf|sfdx|@?salesforce/cli[^[:space:]]*)[[:space:]].*(deploy|push|create|update|upsert|delete|import|bulk|resume|run|execute|install|promote|assign|generate|login|activate|publish|refresh|clone|request|tail|set)"
+rough+="|${w}mlocal[[:space:]]+(all|perm|cert|cred|data|fix|sync|student|reset|[\$])|=[^[:space:]]*(mlocal|sf|sfdx|make)${e}"
+rough+="|${w}make[[:space:]].*(deploy|push|sync|start|seed|load|import|assign|install|setup|data|delete|test-(class|method)|core-|(build|upgrade|test).* p=|p=.* (build|upgrade|test))"
+rough+="|(scripts|steps)/[^[:space:]]+\.(bash|sh)${e}|steps/[^[:space:]]+\.(py|mjs)${e}|[^[:space:]]+\.(ba|z)?sh[[:space:]].*(staging|preprod|@)"
+rough+="|scripts/[^[:space:]]+\.(py|[cm]?js)[[:space:]].*(org|staging|preprod|@)|${w}([A-Z_]*ORG|o)=[^[:space:]]+[[:space:]].*scripts/|sf-demo|DEMO_[A-Z]+=|sync_local_data|update_sf_"
+ask_roughly() {  # $1 = command text, $2 = why it can't be checked
+  awk '/\\$/ { sub(/\\+$/, " "); printf "%s", $0; next } 1' <<<"$1" | tr "\"'\`,()[]\\\\" '          ' | grep -Eq -- "$rough" \
+    && ask "$2 Confirm this command does not write to a shared org."
+  exit 0
 }
 
 input=$(cat)
-
-# Without jq the command cannot be parsed: ask whenever the raw input looks like an org write.
-if ! command -v jq >/dev/null 2>&1; then
-  is_write "$input" && ask "erp-sf guard: jq is not installed, so the target org cannot be checked. Install jq (brew install jq). Confirm this command does not write to a shared org."
-  exit 0
+if command -v jq >/dev/null 2>&1; then
+  cmd=$(jq -r '.tool_input.command // empty' <<<"$input" 2>/dev/null); ok=$?
+  why="the command could not be read, so the target org cannot be checked."
+else
+  ok=1; why="jq is not installed, so the target org cannot be checked. Install jq (brew install jq)."
 fi
-
-cmd=$(jq -r '.tool_input.command // empty' <<<"$input" 2>/dev/null)
+if [[ $ok -ne 0 ]]; then   # work on the JSON text itself, with its escapes turned back
+  raw=${input//\\n/$'\n'}; raw=${raw//\\t/ }; raw=${raw//\\\"/\"}
+  ask_roughly "$raw" "$why"
+fi
+[[ "$cmd" =~ $hint ]] || exit 0
 cwd=$(jq -r '.cwd // empty' <<<"$input" 2>/dev/null)
-[[ -z "$cmd" ]] && exit 0
-is_write "$cmd" || exit 0
 
-# Package builds always use the shared Dev Hub and its quota.
-if [[ "$cmd" =~ package${T}version${T}(create|promote) || "$cmd" =~ package:version:create ]]; then
-  ask "erp-sf guard: package version builds run on the shared Dev Hub. Confirm this build is intended."
-fi
-
-if [[ "$cmd" =~ (SF_TARGET_ORG|SFDX_DEFAULTUSERNAME|SF_DEFAULTUSERNAME|SFDX_TARGET_ORG)= ]]; then
-  ask "erp-sf guard: this command sets the target org through ${BASH_REMATCH[1]}. Confirm the target is a local scratch org."
-fi
-
-# Lookups loaded once: hooks run on every Bash call and must stay fast on large commands
-# (a hook that hits its timeout lets the command through).
+lib="$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" 2>/dev/null && pwd)"
 # shellcheck source=../lib/local-org.bash
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd)/local-org.bash" || ask "erp-sf guard: lib/local-org.bash is missing, so the target org cannot be checked. Confirm the target is a local scratch org."
+source "$lib/local-org.bash" 2>/dev/null || ask_roughly "$cmd" "lib/local-org.bash is missing, so the target org cannot be checked."
 local_org_load
-known_orgs=$'\n'
-while IFS=$'\t' read -r a _; do [[ -n "$a" ]] && known_orgs+="$a"$'\n'; done <<<"$LOCAL_ORG_ALIAS_MAP"
-IFS=',' read -r -a shared <<<"${CLAUDE_PLUGIN_OPTION_SHARED_READ_ORGS:-staging,preprod}"
-for a in ${shared[@]+"${shared[@]}"}; do a="${a// /}"; [[ -n "$a" ]] && known_orgs+="$a"$'\n'; done
-is_org_name() { [[ "$1" == *@* || "$known_orgs" == *$'\n'"$1"$'\n'* ]]; }
+known="${LOCAL_ORG_ALIAS_MAP//$'\t'/$'\n'}"$'\n'"${CLAUDE_PLUGIN_OPTION_SHARED_READ_ORGS:-staging,preprod}"; known=${known//,/$'\n'}; known=${known// /}
+facts=$(GUARD_CWD="${cwd:-$PWD}" GUARD_ORGS="$known" perl "$lib/shell-writes.pl" <<<"$cmd" 2>/dev/null) && [[ "$facts" == *ok ]] \
+  || ask_roughly "$cmd" "this command could not be parsed, so the target org cannot be checked."
 
-# Each org the command names is checked once, as soon as it is found.
 seen=$'\n'
-add_target() {  # $1 = raw value, $2 = where it came from
-  local v=$1
-  v=${v#\"}; v=${v%\"}; v=${v#\'}; v=${v%\'}
-  [[ -z "$v" || "$seen" == *$'\n'"$v"$'\n'* ]] && return
-  seen+="$v"$'\n'
-  [[ "$v" == *'$'* || "$v" == *'`'* ]] && ask "erp-sf guard: the org in $2 comes from a variable or substitution ('$1'), so it cannot be checked. Confirm it is a local scratch org."
-  org_is_local "$v" || ask "erp-sf guard: this writes to Salesforce and names '$v' ($2), which is not a local scratch org. Shared orgs (staging, preprod, partner sandboxes, prod) are read-only unless you confirm."
+judge() {  # $1 = org, $2 = what named it; each org is checked once
+  [[ -z "$1" || "$seen" == *$'\n'"$1"$'\n'* ]] && return
+  seen+="$1"$'\n'
+  [[ "$1" == *'$'* || "$1" == *'`'* || "$1" == *'{}'* ]] && ask "the org in $2 comes from a variable or substitution ('$1'), so it cannot be checked. Confirm it is a local scratch org."
+  org_is_local "$1" || ask "this writes to Salesforce and names '$1' ($2), which is not a local scratch org. Shared orgs (staging, preprod, partner sandboxes, prod) are read-only unless you confirm."
 }
-val='("[^"]*"|'"'"'[^'"'"']*'"'"'|[^[:space:];|&)]+)'
-collect() {  # $1 = regex whose last group is the value, $2 = label; one grep pass over the command
-  local m n
-  while IFS= read -r m; do
-    [[ "$m" =~ $1 ]] || continue
-    n=${#BASH_REMATCH[@]}
-    add_target "${BASH_REMATCH[$((n - 1))]}" "$2"
-  done < <(grep -oE -- "$1" <<<"$cmd" 2>/dev/null)
-}
-# -o / --target-org anywhere in the command (quoted or not, = or space)
-collect "(^|[[:space:]])(--target-org|--org|--targetusername|-o|-u)[=[:space:]]+${val}" "a target flag"
-# sf config set target-org X / defaultusername=X
-collect "(target-org|defaultusername)[=[:space:]]+${val}" "config set"
-# ORG=x / ORG_ALIAS=x / TARGET_ORG=x (make variables, env prefixes for mlocal and scripts)
-collect "(^|[[:space:]])[A-Z_]*(ORG|ORG_ALIAS|USERNAME)=${val}" "an ORG= assignment"   # also DEMO_ORG=
-
-default_org() {
-  local org=${SF_TARGET_ORG:-${SFDX_DEFAULTUSERNAME:-}} d=${cwd:-$PWD} f
-  [[ -n "$org" ]] && { echo "$org"; return; }
-  while [[ -n "$d" ]]; do
-    f="$d/.sf/config.json"
-    if [[ -f "$f" ]]; then org=$(jq -r '.["target-org"] // empty' "$f" 2>/dev/null); [[ -n "$org" ]] && { echo "$org"; return; }; fi
-    [[ "$d" == / ]] && break
-    d=$(dirname "$d")
-  done
-  f="$HOME/.sf/config.json"
-  [[ -f "$f" ]] && jq -r '.["target-org"] // empty' "$f" 2>/dev/null
-}
-mlocal_org() {
-  local f="${ML_HOME:-$HOME/.manabie-local}/config.env" o=""
-  [[ -f "$f" ]] && o=$(sed -nE "s/^ORG_ALIAS=[\"']?([^\"'[:space:]#]*).*/\1/p" "$f" | tail -1)
-  echo "${ORG_ALIAS:-${o:-local_manabie}}"
-}
-
-# Per segment: a write that names no org of its own goes to the default org.
-# grep keeps only the segments that can be writes, so long commands are not walked line by line in bash.
-seg_flag='(^|[[:space:]])(--target-org|--org|--targetusername|-o|-u)[=[:space:]]|(^|[[:space:]])[A-Z_]*(ORG|ORG_ALIAS|USERNAME)='
-needs_default=0
-mlocal_seen=0
-while IFS= read -r seg; do
-  is_write "$seg" || continue
-  if [[ "$seg" =~ $config_set ]]; then
-    # sf alias set a=X b=Y: every username an alias will point at (config set values were collected above)
-    if [[ "$seg" =~ alias${T}set || "$seg" =~ alias:set ]]; then
-      read -r -a words <<<"$seg"
-      for w in ${words[@]+"${words[@]}"}; do
-        [[ "$w" == [A-Za-z_]*=* && "$w" != -* ]] && add_target "${w#*=}" "alias set"
-      done
-    fi
-    continue
-  fi
-  if [[ "$seg" =~ $mlocal_write ]]; then
-    [[ "$seg" =~ (^|[[:space:]])--dry-run([[:space:]]|$) ]] && continue   # data plan and checks only
-    if [[ $mlocal_seen -eq 0 ]] && ! [[ "$seg" =~ $seg_flag ]]; then mlocal_seen=1; add_target "$(mlocal_org)" "mlocal config.env"; fi
-    continue
-  fi
-  [[ "$seg" =~ $seg_flag ]] && continue
-  [[ "$seg" =~ $demo_run || "$seg" =~ $demo_direct ]] && continue   # no org named: demos run on local_manabie
-  if [[ "$seg" =~ $script_run ]]; then  # scripts take the org as a positional argument
-    named=0
-    read -r -a words <<<"${seg#*"${BASH_REMATCH[0]}"}"
-    for w in ${words[@]+"${words[@]}"}; do
-      w=${w#\"}; w=${w%\"}; w=${w#\'}; w=${w%\'}
-      [[ "$w" == -* || -z "$w" ]] && continue
-      [[ "$w" == *'$'* ]] && add_target "$w" "a script argument"
-      is_org_name "$w" && { add_target "$w" "a script argument"; named=1; }
-    done
-    [[ $named -eq 1 ]] && continue
-  fi
-  needs_default=1
-done < <(awk 'BEGIN { RS = "\001" } { gsub(/&&|\|\||[;|&\n]/, "\n"); print }' <<<"$cmd" \
-         | grep -E -e "$sf_write" -e "$config_set" -e "$script_run" -e "$make_write" -e "$mlocal_write" -e "$demo_run" -e "$demo_direct" -e "$api_call" 2>/dev/null)
-if [[ $needs_default -eq 1 ]]; then
-  d=$(default_org)
-  [[ -z "$d" ]] && ask "erp-sf guard: this writes to a Salesforce org but no target org could be resolved. Confirm the target is a local scratch org."
-  add_target "$d" "the default org"
-fi
+staging=""; reason=""
+while IFS=$'\x1f' read -r type value label; do
+  case "$type" in
+    T) judge "$value" "$label" ;;
+    M) judge "$(mlocal_effective_org "$value")" "the org mlocal will use" ;;
+    O) judge "$(default_local_org)" "the local_org option" ;;
+    L) [[ "$value" == "$(default_local_org)" || -n "$(org_username "$value")" ]] && org_is_local "$value" \
+         && ask "this login points '$value', the alias of a local scratch org, at another org. Use a different alias, or confirm." ;;
+    S) staging=1 ;;
+    A) [[ -z "$reason" ]] && reason=$value ;;
+  esac
+done <<<"$facts"
+[[ -n "$staging" ]] && ask "this reaches the shared Manabie staging backend: it re-points staging rows at your org or creates records there, and other developers use the same rows. Confirm you want to do that now."
+[[ -n "$reason" ]] && ask "$reason"
 exit 0

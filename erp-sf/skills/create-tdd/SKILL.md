@@ -14,7 +14,7 @@ Draft a TDD for the epic in `$ARGUMENTS`, following the team template, and leave
 | Atlassian site (`cloudId`) | `manabie.atlassian.net`, space key `CC` |
 | TDD template (structure to follow) | Confluence page `2889023502` |
 | Worked example (tone, depth) | Confluence page `2976481350` (LT-112562) |
-| Default parent folder for TDDs | `1351450670` (use the id from `$ARGUMENTS` if given) |
+| Default parent folder for TDDs | `${user_config.tdd_folder}`, the erp-sf option `tdd_folder` (use the id from `$ARGUMENTS` if given) |
 
 Use the plugin's `atlassian` MCP server (Atlassian Rovo MCP, v2 endpoint `https://mcp.atlassian.com/v2/mcp`; tools are `mcp__plugin_erp-sf_atlassian__*`). Load the ones you need with one ToolSearch `select:` call. If they're missing or unauthenticated, ask the user to run `/mcp` and authenticate `atlassian`. Tools that aren't listed directly are deferred: find them with `discover` and run them with `executeRead` (reads) or `executeWrite` (writes).
 
@@ -50,8 +50,8 @@ The step is done when every template section has content or an explicit TBD, and
 
 ### 3. Create the Confluence draft
 
-- Run `createConfluencePage` with `contentFormat: "markdown"`, `status: "draft"`, space `CC`, the parent id, the title `Technical Design — <Epic summary> (<KEY>)`, and the body without its H1.
-- **Always use `status: "draft"`.** Publish only when the user says so. Then call `updateConfluencePage` with `status: "current"` and the same body.
+- Run `createConfluenceContent` with `contentType: "page"`, `draft: true`, `parent: {parentContentId: "<folder or page id>"}` (it also decides the space, so there is no space field), the title `Technical Design — <Epic summary> (<KEY>)`, and the body without its H1 as `body: {format: "markdown", value: …}`. Check the tool's schema first: it is the source of truth for the field names.
+- **Always pass `draft: true`.** Publish only when the user says so: read the draft with `getConfluenceContent` (`draft: true`, `detail: "full"`) to get its `snapshotToken`, then call `updateConfluenceContent` with that token, the body as it now stands in Confluence (reviewers may have edited it), and no `draft`.
 - Report:
   - the draft link
   - the local markdown path
@@ -60,4 +60,4 @@ The step is done when every template section has content or an explicit TBD, and
 
 ### 4. Link the TDD from the test case page
 
-`updateConfluencePage` replaces the whole body. The test case page belongs to QA and is large, so don't rewrite it. Give the user the TDD link to paste into the page's `TDD:` line.
+`updateConfluenceContent` can replace the whole body. The test case page belongs to QA and is large, so don't rewrite it. Give the user the TDD link to paste into the page's `TDD:` line.

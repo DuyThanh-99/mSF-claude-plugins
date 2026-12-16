@@ -33,8 +33,11 @@ try {
 
 // 3. product locations: Org-level rows are not listed by the modal, move them to a Center
 try {
-    List<Account> centers = [SELECT Id FROM Account WHERE MANAERP__Location_Type__c = 'Center' AND MANAERP__Partner_Internal_Id__c = 'TLocation2026Local1' LIMIT 1];
-    if (centers.isEmpty()) centers = [SELECT Id FROM Account WHERE MANAERP__Location_Type__c = 'Center' LIMIT 1];
+    List<Account> centers = [SELECT Id FROM Account WHERE MANAERP__Location_Type__c = 'Center' AND MANAERP__Partner_Internal_Id__c = '__LOC__' LIMIT 1];
+    if (centers.isEmpty()) {
+        System.debug('MLOCAL|fix|product-location|no Center has partner id __LOC__, using any Center');
+        centers = [SELECT Id FROM Account WHERE MANAERP__Location_Type__c = 'Center' LIMIT 1];
+    }
     List<MANAERP__Product_Location__c> moved = new List<MANAERP__Product_Location__c>();
     for (MANAERP__Product_Location__c pl : [SELECT Id FROM MANAERP__Product_Location__c WHERE MANAERP__Account__r.MANAERP__Location_Type__c = 'Org']) { pl.MANAERP__Account__c = centers[0].Id; moved.add(pl); }
     if (!moved.isEmpty()) update moved;

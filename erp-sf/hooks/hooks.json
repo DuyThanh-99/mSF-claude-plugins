@@ -1,5 +1,5 @@
 {
-  "description": "erp-sf guards: ask before writes to shared Salesforce orgs and before git commit/push; keep salesforce-development telemetry off",
+  "description": "erp-sf guards: ask before writes to shared Salesforce orgs and the staging backend, and before git commit/push; pass the plugin options to Bash; keep salesforce-development telemetry off",
   "hooks": {
     "PreToolUse": [
       {
@@ -21,6 +21,11 @@
     "SessionStart": [
       {
         "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/export-options.sh\"",
+            "timeout": 5
+          },
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/sf-telemetry-off.sh\"",

@@ -9,7 +9,7 @@ metadata:
     url: "https://github.com/humanlayer/skills/blob/main/plugins/show-me/skills/show-me/SKILL.md"
 ---
 
-Use this template for writing the PR body:
+Start from the repo's own template, `.github/pull_request_template.md`, when it has one: keep every heading and checkbox it has, tick only what is true, and put the sections below in its summary section. Without a repo template, use this as the whole body:
 
 ```markdown
 ## Summary
@@ -30,6 +30,14 @@ Use this template for writing the PR body:
 **Blast Radius:** <one-word description>
 
 <optional: potential ramifications of merge>
+
+## Package placement
+
+| File | Target | Reason |
+| --- | --- | --- |
+| <new or moved file> | <Main, Ext or outside> | <one line> |
+
+`golden-rule`: <clean, or the accepted hits> · File count: <Main and Ext, before → after, or TBD> · Release order: <Main → Ext, plus manual steps>
 ```
 
 ## Sections
@@ -168,3 +176,7 @@ Execution-based evidence is A-tier. Test results, console output. Show the exact
 Describe whether it's a one-way or two-way door. You can walk back through two-way doors, but not one-way doors. A PR that is cheap to roll back is lower risk. Changes that involve destructive actions or hard-to-reverse decisions are one-way doors.
 
 The blast radius is the potential impact or scope of the changes introduced by this PR. Consider all possibilities. Examples are layout shift, breakages for consumers, mobile responsiveness, etc.
+
+### Package placement
+
+For erp-salesforce PRs that add or move files under `packages/`, `outside-packages/` or `outside-packages-ext/`; leave the section out otherwise. Take the targets and reasons from the spec or TDD when they have the table, else classify with `erp-sf:package-placement`. Run `golden-rule` for the result, and `file-count --compare` for the numbers when many files move; write `TBD` for anything you didn't run.

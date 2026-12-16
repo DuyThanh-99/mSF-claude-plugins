@@ -23,7 +23,7 @@ The rules live in one place: [`package-placement.md`](../../reference/package-pl
    | `packages/order/.../FooService.cls` | Main | Service called from Main (Decide 6) |
 
 7. **Count** with `file-count --compare` when the change adds or moves many files, and put the Main and Ext numbers in the PR.
-8. **Check** the golden rule: run `golden-rule` (on the Bash PATH) from the repo root. It searches Main for every Ext component changed on the branch and runs the repo's LightningComponent-override guard.
+8. **Check** the golden rule: run `golden-rule` (on the Bash PATH) from the repo root. It searches Main for every Ext component changed on the branch, checks the Main lines the branch adds against every Ext component, and runs the repo's LightningComponent-override guard.
 
 ## Done
 

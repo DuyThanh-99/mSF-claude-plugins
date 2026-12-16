@@ -7,7 +7,10 @@
         "${user_config.local_org}",
         "--toolsets",
         "orgs,metadata,data,users,testing"
-      ]
+      ],
+      "env": {
+        "ERP_SF_LOCAL_ORG_PREFIXES": "${user_config.local_org_prefixes}"
+      }
     },
     "sf-shared": {
       "command": "${CLAUDE_PLUGIN_ROOT}/bin/sf-mcp",

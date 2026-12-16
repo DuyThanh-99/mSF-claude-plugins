@@ -1,31 +1,40 @@
 #!/usr/bin/env bash
 # Golden rule for erp-salesforce: nothing that stays in Main may name an Ext component.
-#   golden-rule.sh          check Ext components added or changed on this branch (vs develop),
-#                           including uncommitted and untracked files
-#   golden-rule.sh --all    check every Ext component in the repo
+#   golden-rule         this branch vs develop, uncommitted and untracked files included:
+#                         - every Ext component added or changed, against all of Main
+#                         - every Ext component in the repo, against the Main lines the branch adds
+#   golden-rule --all   every Ext component against all of Main
+# Names count with and without the MANAERP__ prefix. A custom object or field is checked only when no Main
+# object or field has the same name (Status__c says nothing about whose field it is).
 # Also runs the repo's check-no-main-lightning-component-overrides.mjs.
-# Exit 0 = clean, 1 = violations found.
+# Exit 0 = clean, 1 = violations found, 2 = could not check.
 set -u
 export PATH="/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
-if ! command -v node >/dev/null; then   # nvm installs are not on a non-login PATH
-  nvm_bin=$(ls -d "$HOME"/.nvm/versions/node/*/bin 2>/dev/null | sort -V | tail -1)
-  [[ -n "$nvm_bin" ]] && export PATH="$nvm_bin:$PATH"
-fi
+# shellcheck source=../lib/env.bash
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd)/env.bash"
+ensure_program node
+enter_repo packages || exit 2
+command -v perl >/dev/null || { echo "perl not found." >&2; exit 2; }   # without it every search would come out clean
+git() { command git -c core.quotePath=false "$@"; }   # else a name that isn't ASCII comes quoted and matches no path pattern
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
-root=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "Not in a git repo."; exit 2; }
-cd "$root"
-[[ -d packages ]] || { echo "No packages/ folder: run this from erp-salesforce."; exit 2; }
-
+main_only=(packages/ ':(exclude)packages/*-ext/**' ':(exclude)**/__tests__/**')
+all_ext=$( { git ls-files 'packages/*-ext/**'; git ls-files --others --exclude-standard 'packages/*-ext/**'; } | sort -u \
+  | while IFS= read -r f; do [[ -e "$f" ]] && echo "$f"; done)   # git still lists a file that was just moved to Main
+base=""
 if [[ "${1:-}" == "--all" ]]; then
   scope="all Ext components"
-  files=$(git ls-files 'packages/*-ext/**')
+  files=$all_ext
 else
-  base=$(git merge-base HEAD origin/develop 2>/dev/null || git merge-base HEAD develop 2>/dev/null) \
-    || { echo "Cannot find develop to diff against; use --all."; exit 2; }
+  base=$(develop_base) || { echo "Or use --all."; exit 2; }
   scope="Ext components changed since $(git rev-parse --short "$base") (merge-base with develop)"
-  files=$( { git diff --name-only --diff-filter=AMR "$base"; git ls-files --others --exclude-standard; } \
+  files=$( { git diff --name-only -M --diff-filter=AMR "$base"; git ls-files --others --exclude-standard; } \
     | grep -E '^packages/[^/]+-ext/' | sort -u)
 fi
+
+# Custom objects and fields Main has. From the files, not the index, which still lists one just moved to Ext.
+find packages -path 'packages/*-ext' -prune -o -path '*/objects/*' \( -name '*.object-meta.xml' -o -name '*.field-meta.xml' \) -print \
+  | sed -E 's|.*/||; s|\..*||' | sort -u > "$tmp/main_objects"
 
 # Component name from a source path.
 name_of() {
@@ -43,35 +52,43 @@ name_of() {
       d=${f#*/staticresources/}; d=${d%%/*}; echo "${d%%.*}" ;;
     */messageChannels/*)   # referenced as X__c
       b=${f##*/}; echo "${b%%.*}__c" ;;
+    */objects/*.object-meta.xml|*/objects/*.field-meta.xml)
+      b=${f##*/}; b=${b%%.*}
+      [[ "$b" == *__* ]] && ! grep -qxF -- "$b" "$tmp/main_objects" && echo "$b" ;;
     */labels/*.labels-meta.xml)   # every label in the file: Label.X, $Label.c.X, @salesforce/label/c.X
       [[ -f "$f" ]] && sed -nE 's/.*<fullName>([^<]+)<\/fullName>.*/\1/p' "$f" ;;
   esac
 }
-names=$(while IFS= read -r f; do [[ -n "$f" ]] && name_of "$f"; done <<<"$files" | sort -u)
+names_of() { while IFS= read -r f; do [[ -n "$f" ]] && name_of "$f"; done | sort -u; }
+names=$(names_of <<<"$files")
 
 echo "Golden rule: $scope"
-tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-# pattern <TAB> component name; LWC also matched in markup as c-kebab-case
-while IFS= read -r n; do
-  [[ -z "$n" ]] && continue
-  printf '%s\t%s\n' "$n" "$n"
-  if [[ "$n" =~ ^[a-z][A-Za-z0-9]*$ ]]; then
-    printf 'c-%s\t%s\n' "$(sed -E 's/([A-Z])/-\1/g' <<<"$n" | tr '[:upper:]' '[:lower:]')" "$n"
-  fi
-done <<<"$names" > "$tmp/map"
-cut -f1 "$tmp/map" > "$tmp/pats"
-checked=$(grep -c . <<<"$names")
+: > "$tmp/hits"
 
-# One search for every name. Comment lines and Jest tests are not packaged dependencies.
-if [[ -s "$tmp/pats" ]]; then
-  # --untracked: new Main files are usually not committed yet when this runs.
-  git grep --untracked -n -w -F -f "$tmp/pats" -- packages/ ':(exclude)packages/*-ext/**' ':(exclude)**/__tests__/**' 2>/dev/null \
-  | awk -F'\t' -v map="$tmp/map" '
+# stdin: names -> $1: "pattern <TAB> component name". LWC also matched in markup as c-kebab-case, X__c also as X__r.
+write_map() {
+  while IFS= read -r n; do
+    [[ -z "$n" ]] && continue
+    printf '%s\t%s\n' "$n" "$n"
+    [[ "$n" == *__c ]] && printf '%s\t%s\n' "${n%c}r" "$n"
+    [[ "$n" =~ ^[a-z][A-Za-z0-9]*$ ]] && printf '%s\n' "$n"
+  done | awk -F'\t' 'NF == 2 { print; next } { k = $0; gsub(/[A-Z]/, "-&", k); printf "c-%s\t%s\n", tolower(k), $0 }' > "$1"
+}
+# The lines of stdin that hold a name from map $1. perl builds one pattern out of all the names, which takes
+# seconds for all of Main; grep -f tries them one by one.
+with_names() {
+  perl -ne 'BEGIN { open F, "<", shift; $re = join "|", map { quotemeta((split /\t/)[0]) } <F>; $re = qr/(?<![A-Za-z0-9_])(?:$re)(?![A-Za-z0-9_])/ }
+    ($code = $_) =~ s/MANAERP__//g; print if $code =~ $re' "$1"
+}
+# Comment lines are not packaged dependencies.
+match_names() {  # stdin: "file:line:code", $1 = map; prints "name <TAB> file:line:code"
+  LC_ALL=C awk -F'\t' -v map="$1" '
       BEGIN { while ((getline l < map) > 0) { split(l, f, "\t"); name[f[1]] = f[2] } }
       {
         line = $0; i = index(line, ":"); j = index(substr(line, i + 1), ":")
         code = substr(line, i + j + 1)
         if (code ~ /^[ \t]*(\/\/|\*|\/\*|<!--)/) next
+        gsub(/MANAERP__/, "", code)
         for (p in name) {
           # check every occurrence: the first may sit inside a longer word (Util in MyUtil)
           # c-kebab tags also end at "-": c-my-comp is not c-my-comp-extra
@@ -84,16 +101,40 @@ if [[ -s "$tmp/pats" ]]; then
             off += k; rest = substr(rest, k + 1)
           }
         }
-      }' | sort -u > "$tmp/hits"
+      }' || : > "$tmp/broken"
+}
+
+# One search for every name. --untracked: new Main files are usually not committed yet when this runs.
+write_map "$tmp/map" <<<"$names"
+[[ -s "$tmp/map" ]] && git grep --untracked -nI '' -- "${main_only[@]}" 2>/dev/null \
+  | with_names "$tmp/map" | match_names "$tmp/map" >> "$tmp/hits"
+checked=$(grep -c . <<<"$names")
+
+# A Main line this branch adds may name an Ext component that was already there.
+if [[ -n "$base" ]]; then
+  names_of <<<"$all_ext" | write_map "$tmp/allmap"
+  echo "Main lines added since then: checked against all $(cut -f2 "$tmp/allmap" | sort -u | grep -c .) Ext component names"
+  if [[ -s "$tmp/allmap" ]]; then
+    {
+      git diff -U0 -M --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ --diff-filter=AMR "$base" -- "${main_only[@]}" | awk '
+        /^diff --git / { head = 1; next }   # only there is "+++ " the name of the file, not a line "++ ..."
+        head && /^\+\+\+ / { file = substr($0, 7); sub(/\t$/, "", file); next }   # git ends a path with spaces in a tab
+        /^@@ / { head = 0; split($3, a, ","); n = substr(a[1], 2) + 0; next }
+        /^\+/ { print file ":" n ":" substr($0, 2); n++ }'
+      git ls-files --others --exclude-standard -z -- "${main_only[@]}" | xargs -0 grep -nIH '' /dev/null
+    } | with_names "$tmp/allmap" | match_names "$tmp/allmap" >> "$tmp/hits"
+  fi
 fi
+[[ -e "$tmp/broken" ]] && { echo "The search stopped with an error, so the result is incomplete." >&2; exit 2; }
+sort -u "$tmp/hits" -o "$tmp/hits"
 
 violations=$(cut -f1 "$tmp/hits" 2>/dev/null | sort -u | grep -c .)
 while IFS= read -r n; do
   [[ -z "$n" ]] && continue
   echo; echo "✗ Main names Ext component '$n':"
-  awk -F'\t' -v n="$n" '$1 == n { print "    " substr($2, 1, 220) }' "$tmp/hits"
+  awk -F'\t' -v n="$n" '$1 == n { print "    " substr($0, length(n) + 2, 220) }' "$tmp/hits"
 done < <(cut -f1 "$tmp/hits" 2>/dev/null | sort -u)
-echo; echo "Checked $checked Ext component name(s); $violations violation(s). Comment lines and __tests__ are skipped."
+echo; echo "Checked $checked Ext component name(s); $violations violation(s). Comment lines and __tests__ are skipped, and so are Ext objects and fields whose name Main also has."
 
 override_rc=0
 chk=scripts/flexipage-assignment-update/check-no-main-lightning-component-overrides.mjs

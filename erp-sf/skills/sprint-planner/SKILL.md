@@ -1,6 +1,6 @@
 ---
 name: sprint-planner
-description: Use when planning PRD-backed Feature and Demo children for LT epics, either by discovering eligible current-user epics or by directly targeting an Epic key supplied by the user, with preview and explicit approval before Jira writes.
+description: Use when planning PRD-backed Feature, TDD and Demo children for LT epics, either by discovering eligible current-user epics or by directly targeting an Epic key supplied by the user, with preview and explicit approval before Jira writes.
 ---
 
 # Sprint Planner
@@ -13,13 +13,12 @@ Find PRD-backed child issues for LT epics. In discovery mode, find the current u
 -   Resolve the current user dynamically with `atlassianUserInfo`; use `currentUser()` in JQL where supported. Never hardcode an account ID.
 -   “My created child tasks” means child issues whose `creator.accountId` is the current user's account ID. Assignee is not a substitute for creator.
 -   In discovery mode, an eligible epic has zero children created by the current user; children created by other users do not disqualify it. Direct-target mode intentionally bypasses this candidate filter, but never bypasses child auditing, duplicate detection, or approval.
--   Each PRD User Story produces one Jira **Feature** child.
--   Each selected epic produces exactly one additional Jira **Non-functional** child with summary `Demo`.
--   Each selected epic produces exactly one Jira **Non-functional** child with summary `Add TDD & review test cases` (Story Points `1`, precedent LT-115412). It always goes in the first sprint the epic's children use. Its description links the epic's TDD and test-case review page, which live in the Confluence folder the user names (default: `https://manabie.atlassian.net/wiki/spaces/CC/folder/3022094338/Thanh`); write `TDD: TBD` when no page exists yet.
+-   Each selected epic gets one **Feature** child per PRD User Story, one **TDD** child and one **Demo** child. Their fields are defined once, in step 6; "every generated child" below means all of them.
 -   **Sprint load:** every sprint that receives generated children must carry at least **20 Story Points** for the current user: the proposed children in that sprint plus the user's existing issues already in it (`sprint = <id> AND assignee = currentUser()`). When a sprint is under 20, move rows into it from a later sprint first; if it is still under 20, flag it in the preview and ask the user.
--   Every generated child defaults to the resolved next sprint. During review, the user may explicitly choose `No sprint`; that choice applies to every generated child.
+-   Every generated child defaults to the resolved next sprint (`customfield_10020`); rows move to another sprint only to balance the sprint load or when the user says so. The user may explicitly choose `No sprint`, which applies to every generated child: show it in the preview and omit the field from the create payload.
+-   The TDD child always goes in the first sprint the epic's children use.
 -   The parent Epic itself never receives a Sprint value.
--   Every Feature child gets Story Points estimated from task complexity on the scale 1, 2, 3, 5 ([reference/estimation.md](reference/estimation.md)); the Demo and TDD children are always `1`. Story Points use LT's `customfield_10026` field.
+-   Story Points use `customfield_10026`. Features are estimated with [reference/estimation.md](reference/estimation.md) (1, 2, 3 or 5); the TDD and Demo children are always `1`.
 -   Every generated child is **assigned to the current user** by default (the account ID from `atlassianUserInfo`); the user may pick another assignee in the review.
 -   Do not automatically change status, priority, labels, or the Epic. Show these as unchanged unless the user explicitly edits them in the review.
 -   Discovery mode scopes candidate Epic discovery to a rolling window from one month before through one month after execution time, using Jira's dynamic `created` date functions. Direct-target mode uses the explicitly supplied Epic key and does not apply this scope predicate. Child-count queries remain unrestricted by date.
@@ -91,7 +90,7 @@ Display only epics where the current-user-created child count is zero in discove
 
 ### 4. Ask the user to select epics
 
-Show the evaluated Epic date window and resolved next sprint for discovery mode, then ask the user to choose one or more eligible epics by key. In direct-target mode, show the supplied Epic's audit instead and continue without a selector. Do not create issues at this stage. Remind the user that the Epic will remain unsprinted while all generated children receive the selected sprint. Do not treat a truncated or dismissed picker response as a selection; direct-target mode still requires an explicit Epic key.
+Show the evaluated Epic date window and resolved next sprint for discovery mode, then ask the user to choose one or more eligible epics by key. In direct-target mode, show the supplied Epic's audit instead and continue without a selector. Do not create issues at this stage. Remind the user that the Epic will remain unsprinted while each generated child gets the sprint approved for it (the resolved next sprint unless a row is moved to balance the load). Do not treat a truncated or dismissed picker response as a selection; direct-target mode still requires an explicit Epic key.
 
 ### 5. Fetch and parse each PRD
 
@@ -115,34 +114,26 @@ Do not manufacture a User Story from a heading, epic summary, or acceptance crit
 
 ### 6. Build the review proposal
 
+Every child has the selected epic as parent, and its sprint, points and assignee follow the Fixed project rules. Confirm the LT issue-type IDs before writing.
+
 For each extracted User Story, propose one Feature child in PRD order:
 
--   **Issue type:** `Feature` (confirm the LT issue-type ID before writing)
+-   **Issue type:** `Feature`
 -   **Summary:** `[US1] <concise capability title>`, then `[US2] ...`
--   **Parent:** selected epic key
 -   **Description:** the User Story statement, its PRD-derived acceptance criteria, and the PRD link
--   **Story Points:** `customfield_10026` = the estimate from [reference/estimation.md](reference/estimation.md) (1, 2, 3 or 5), with its five driver scores
--   **Sprint:** resolved next-sprint ID in `customfield_10020`; if the user explicitly chooses `No sprint`, show that value and omit the field from the create payload
--   **Assignee:** the current user (from `atlassianUserInfo`) unless the user picks someone else in the preview
--   **Status/priority/labels:** unchanged unless the user edits them in the preview
+-   **Story Points:** the estimate, with its five driver scores
 
-For each selected epic, propose exactly one TDD child:
+For each selected epic, propose exactly one TDD child (precedent LT-115412):
 
--   **Issue type:** `Non-functional` (confirm the LT issue-type ID before writing)
+-   **Issue type:** `Non-functional`
 -   **Summary:** `Add TDD & review test cases`
--   **Parent:** selected epic key
--   **Description:** one line on the work (write the TDD, review test cases with QA), the TDD link or `TDD: TBD`, the Confluence folder for the TDD and review page, and the PRD link
--   **Story Points:** `customfield_10026 = 1`
--   **Sprint:** the first sprint any child of this epic uses
+-   **Description:** one line on the work (write the TDD, review test cases with QA), the TDD link or `TDD: TBD` when no page exists yet, the Confluence folder for the TDD and review page (folder id `${user_config.tdd_folder}`, the erp-sf option `tdd_folder`, unless the user names another), and the PRD link
 
 For each selected epic, propose exactly one Demo child:
 
--   **Issue type:** `Non-functional` (confirm the LT issue-type ID before writing)
+-   **Issue type:** `Non-functional`
 -   **Summary:** `Demo`
--   **Parent:** selected epic key
 -   **Description:** a concise demo scope listing the generated User Story children and linking to the PRD; do not invent acceptance criteria
--   **Story Points:** `customfield_10026 = 1`
--   **Sprint:** the same resolved next-sprint ID in `customfield_10020`; if the user explicitly chooses `No sprint`, show that value and omit the field from the create payload
 
 Check the sprint load before rendering: for each sprint used, sum the proposed Story Points and the current user's existing issues in that sprint. Rebalance or flag any sprint under 20 points (see Fixed project rules).
 
@@ -167,13 +158,13 @@ Sprint load: <sprint>: <proposed> + <existing> = <total> points (≥ 20 required
 Total: <sum> points. <split suggestions, sprint-fit note, questions that would move a bucket>
 ```
 
-Also show each proposed description or an expandable/full-text equivalent. Ask the user to review and allow edits to summaries, descriptions, story points, sprint selection including `No sprint`, or assignee. Issue types are fixed: User Story children are `Feature` and the single Demo is `Non-functional`; do not substitute another type. Re-render the complete proposal after edits.
+Also show each proposed description or an expandable/full-text equivalent. Ask the user to review and allow edits to summaries, descriptions, story points, sprint selection including `No sprint`, or assignee. Issue types are fixed: User Story children are `Feature`, the TDD and Demo children `Non-functional`; do not substitute another type. Re-render the complete proposal after edits.
 
 ### 7. Final approval gate
 
 Ask a separate, explicit question such as:
 
-> Create these `<N>` child issues under `<epics>` and assign them to `<sprint name>`, or leave them unsprinted as explicitly shown? The Epic records will not be changed.
+> Create these `<N>` child issues under `<epics>` and assign each to the sprint shown in its row (`<sprint names>`), or leave them unsprinted as explicitly shown? The Epic records will not be changed.
 
 A selection, “looks good”, or review comment is not approval. Treat cancel, uncertainty, or silence as rejection. On rejection, perform zero Jira writes.
 
@@ -183,10 +174,10 @@ After approval and immediately before writing:
 
 1. Re-run the child query for every selected epic.
 2. For discovery-mode epics, if any current-user-created child now exists, exclude that epic and tell the user why before creating anything for it. For a direct target, do not exclude it solely because children exist; compare the proposal against the fresh child audit and omit exact same-type/same-summary duplicates.
-3. Revalidate the selected sprint ID, or the explicit `No sprint` choice, issue types, parent keys, and Story Points field.
+3. Revalidate the ID of every sprint in the proposal, or the explicit `No sprint` choice, issue types, parent keys, and Story Points field.
 4. If the proposal changed after approval, show the new proposal and obtain approval again.
 
-Create only proposal rows that are not already satisfied by an existing same-type/same-summary child. Create issues sequentially with `createJiraIssue`: the TDD child first, then Features in PRD order, then Demo last for each epic. Use the MCP tool's current schema; do not guess field payload shapes. Pass the parent epic, set `assignee_account_id` to the approved assignee, and set `customfield_10026` on every created child. Set `customfield_10020` on every created child only when a sprint was selected; when the user selected `No sprint`, omit `customfield_10020` entirely. Never set `customfield_10020` on the Epic.
+Create only proposal rows that are not already satisfied by an existing same-type/same-summary child. Create issues sequentially with `createJiraIssue`: the TDD child first, then Features in PRD order, then Demo last for each epic. Use the MCP tool's current schema; do not guess field payload shapes. Pass the parent epic, set `assignee_account_id` to the approved assignee, and set the Story Points and Sprint fields on every created child as approved.
 
 If one creation fails, stop creating children for that epic, preserve the already-created keys, report the exact error, and do not retry automatically. Re-query after successful creation and report each created key with a Jira link.
 
@@ -194,8 +185,7 @@ If one creation fails, stop creating children for that epic, preserve the alread
 
 -   Preview is mandatory; there is no implicit write mode.
 -   Never call `createJiraIssue` while resolving epics, fetching PRDs, parsing stories, or rendering a preview.
--   Never edit or assign a sprint to an Epic.
--   If a sprint is selected, assign it to every generated child, including `Demo`; if the user explicitly selects `No sprint`, omit the Sprint field from every generated child.
+-   Never edit an Epic.
 -   Never create a child from a missing or ambiguous PRD.
 -   Never duplicate children after a partial run or direct targeting; revalidate current children and compare issue type plus normalized summary before writing.
 -   Never use a hardcoded current-user ID or hardcoded sprint as the runtime source of truth.
@@ -211,8 +201,8 @@ Before reporting a run as complete, verify:
 -   Every selected PRD User Story has exactly one proposed Feature.
 -   Every selected epic has exactly one proposed Demo and exactly one proposed `Add TDD & review test cases` child in its first sprint.
 -   Every sprint that receives children shows a sprint load of at least 20 points, or the shortfall is flagged and the user decided.
--   Every proposed Feature has five driver scores and Story Points 1, 2, 3 or 5 mapped by [reference/estimation.md](reference/estimation.md) (or the user's explicit override); the Demo has `1`; every row that scored 9 or more shows a split suggestion.
--   Every proposed child has the selected sprint, or is explicitly marked `No sprint`.
+-   Every proposed Feature has five driver scores and Story Points 1, 2, 3 or 5 mapped by [reference/estimation.md](reference/estimation.md) (or the user's explicit override); the TDD and Demo children have `1`; every row that scored 9 or more shows a split suggestion.
+-   Every proposed child has its approved sprint (the next sprint, or the one its row was moved to), or is explicitly marked `No sprint`.
 -   Every created child has the approved assignee (the current user by default), confirmed in the post-create query.
 -   No Epic was modified.
 -   User approved the exact final proposal before any write.

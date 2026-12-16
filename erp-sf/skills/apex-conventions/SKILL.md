@@ -17,6 +17,6 @@ Repo rules on top of the Salesforce Apex skills. When a generic skill disagrees,
 ## Tests
 
 - Test external behaviour at the agreed seam and assert database state, not helper calls. Main tests pass without Ext installed: seed data only when absent, derive counts from queries.
-- Use the running user plus a permission set. Inserting a `User` fires `UserTrigger` → `UserHandler.afterInsert` → `requestSyncStaffUserToManabie`, which fails on a fresh `local_manabie` (`QueryException: Variable does not exist: tmpVar1`, `CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY`), and `UserTrigger` ignores `TriggerSwitch.bypassTrigger`. A test passes on an old org and fails on a new one.
+- Use the running user plus a permission set. Inserting a `User` fires `UserTrigger` → `UserHandler.afterInsert` → `requestSyncStaffUserToManabie`, which fails on a fresh scratch org (`QueryException: Variable does not exist: tmpVar1`, `CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY`), and `UserTrigger` ignores `TriggerSwitch.bypassTrigger`. A test passes on an old org and fails on a new one.
 - When a test must insert a User anyway, do business DML inside `System.runAs` to avoid mixed DML.
 - Timezone-dependent data: build it independent of the running user's timezone instead of `System.runAs` with a timezone user. Strings: `OrderDateUtil.convertToISO8601WithTimezone(date, OrderGroupController.getUserTimeZoneOffset(), isEndOfDay)`, the same way orders are sent. `Datetime` fields: `Datetime.newInstance(date, Time.newInstance(0, 0, 0, 0))` (local midnight).
