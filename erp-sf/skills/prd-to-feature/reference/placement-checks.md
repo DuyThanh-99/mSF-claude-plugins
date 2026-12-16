@@ -25,5 +25,4 @@ The rules are in [`package-placement.md`](../../../reference/package-placement.m
 - **Main without Ext.** Main tests must pass and reach 75 % coverage with no Ext installed; test Main logic with given inputs instead of calling Ext.
 - **Release window.** Main installs before Ext. Make a Main-first window fail safe: give new Ext Lightning Out apps and hosts their own names, so a new Main page cannot open an old Ext component in the wrong mode. Shared components must reject unknown modes instead of defaulting.
 - **Golden rule.** No Main metadata names an Ext component. The only accepted exception is a runtime string (Lightning Out app names in a VF page), following `CloneProductsToNextAY.page`.
-- **Permission sets.** Packaged sets with `<license>` can take new grants; changing the `<license>` tag itself is what broke upgrades before.
-- **v1 users.** Ext Apex reaches v2 users only (`*_Extension_Access` sets are assigned to nobody). Record it as an open question when the feature needs Ext Apex.
+- **Permission sets and v1 users.** Which sets can take a grant depends on their license, and Ext Apex doesn't reach v1 users: follow `package-placement.md` § Access. Record an open question when the feature needs Ext Apex for v1 users.

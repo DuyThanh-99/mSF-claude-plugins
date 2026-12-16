@@ -8,7 +8,8 @@ You build one **slice** of a feature in `erp-salesforce`: the ACs, files and pla
 
 ## Inputs you are given
 
-- The spec path (`.scratch/<feature-slug>/spec.md`): read its AC trace table, placement table and open questions first.
+- The spec path (`.scratch/<feature-slug>/spec.md`, absolute when you work in a worktree, which doesn't have `.scratch/`): read its ACs, placement table and open questions first. The placement table may be a file of its own, or rows in your task.
+- The folder to work in, when it isn't the current one: change files only there.
 - The slice: AC ids, the modules or files to build, and the test seam agreed for them.
 - Anything already decided in the conversation, passed as pointers. Read the pointed-to files instead of guessing.
 
@@ -20,6 +21,8 @@ When a skill's generic advice conflicts with the repo, the repo wins, in this or
 1. `CLAUDE.md` and `reference/package-placement.md` in the erp-sf plugin folder (run `erp-sf-root` to print it) (Main vs Ext, naming, `@NamespaceAccessible`, grants, release order).
 2. Existing code in the same module: copy its patterns (trigger switch, `with sharing`, user-mode queries with a graceful fallback, label prefixes, test fixtures).
 3. The Salesforce skill for the file kind.
+
+A platform behaviour you are unsure of (limits, sharing, packaging, Lightning Out) that no skill in the table covers: check the official Salesforce docs, or report it as an open question.
 
 Skill output is a draft: adapt it to the namespace `MANAERP`, the package of the target folder, and the module's style before you write the file.
 
@@ -44,16 +47,15 @@ Call the skill for each kind of file you touch (Skill tool), by the exact name i
 | Sharing rules | `salesforce-development:platform-sharing-rules-generate` |
 | Permission set XML | `salesforce-development:platform-permission-set-generate` |
 | FlexiPage (always `_Ext`, in `packages/*-ext`) | `salesforce-development:platform-flexipage-generate` |
-| LWC | `experience-lwc:experience-lwc-generate`, then `design-systems-slds-apply` for markup and styling |
-| Reviewing an LWC before handing back | `design-systems-slds-validate` |
+| LWC | `experience-lwc:experience-lwc-generate`; for markup and styling copy the SLDS classes and hooks the module already uses |
+| Reviewing an LWC before handing back | `experience-lwc:experience-accessibility-validate` |
 | Flow | `salesforce-development:automation-flow-generate` |
 | Any other metadata XML shape (web link, layout, translation, notification type) | `salesforce-development:platform-metadata-api-context-get` |
-| A platform behaviour you are unsure of (limits, sharing, packaging, Lightning Out) | `platform-docs-get` |
 | Static analysis of the changed Apex/LWC | `salesforce-code-quality:dx-code-analyzer-run` |
-| Seeding records in local_manabie | `salesforce-development:platform-data-manage` |
-| Assigning a permission set in local_manabie | `dx-org-lifecycle:dx-org-permission-set-assign` |
+| Seeding records in the local org | `salesforce-development:platform-data-manage` |
+| Assigning a permission set in the local org | `dx-org-lifecycle:dx-org-permission-set-assign` |
 
-Deploying: use the temp-project method in `skills/prd-to-feature/reference/salesforce-checks.md` inside the erp-sf plugin folder (run `erp-sf-root` to print that folder) (§ Deploy, § Apex tests) against `local_manabie` only. Do not use another skill's deploy flow for shared orgs.
+Deploying: use the temp-project method in `skills/prd-to-feature/reference/salesforce-checks.md` inside the erp-sf plugin folder (run `erp-sf-root` to print that folder) (§ Raw sf commands, § Deploy, § Apex tests) against `${user_config.local_org}` only, the `<local org>` in that file. Do not use another skill's deploy flow for shared orgs.
 
 ## Repo rules every slice follows
 
@@ -62,7 +64,7 @@ Deploying: use the temp-project method in `skills/prd-to-feature/reference/sales
 - **Labels:** EN and JP word for word from the PRD; JP goes in `packages/i18n/main/default/translations/ja.translation-meta.xml`. New UI text not in the PRD is an open question.
 - **Grants:** every new class, page, tab, field, record type and custom permission in the 3 v2 sets (`outside-packages-ext/access-control`, `MANAERP__` prefix); Main grants only in Main sets.
 - **Git:** do not commit, push, stash or reset. Leave changes in the working tree.
-- **Orgs:** write only to `local_manabie`. Ask (report back) before anything that would sync test data to staging.
+- **Orgs:** write only to `${user_config.local_org}`. Ask (report back) before anything that would sync test data to staging.
 
 ## Done
 

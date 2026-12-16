@@ -1,5 +1,20 @@
-The skills grill-with-docs, grilling, domain-modeling, pr, writing-for-agents, to-spec, diagnosing-bugs, tdd, to-tickets, implement and implement-spec are copied from
-https://github.com/mattpocock/skills (copied 2026-11-19), under this licence:
+The skills grill-with-docs, grilling, domain-modeling, pr, writing-for-agents, to-spec, diagnosing-bugs, tdd, to-tickets, implement and implement-spec and the files
+reference/domain.md and reference/issue-tracker.md (from its setup-matt-pocock-skills) are copied from
+https://github.com/mattpocock/skills at commit abeeaf95660ba9e8b7c753eb38f441ca707a8823 (copied 2026-11-19; grilling is
+the older revision 95249b0b49782349740fd9b8c6ce32b4e59e497a). Changes made here:
+
+- every skill: the agents/ folder is left out
+- grill-with-docs, to-spec, to-tickets, implement, implement-spec: call other skills as erp-sf:<skill> and use this
+  plugin's local issue tracker (reference/issue-tracker.md)
+- reference/domain.md: the names of the skills
+- reference/issue-tracker.md: the Status line adds "done"; the Wayfinding operations section is left out
+- tdd: the pointer to the codebase-design skill, which isn't included, is removed
+- implement: leaves the work uncommitted
+- implement-spec: asks for approval before any git work, which the main session does instead of the subagents; adds a
+  package placement step; uses the sf-feature-builder agent; closes tickets with Status: done
+- pr: starts from the repo's PR template and adds a Package placement section
+
+They are used under this licence:
 
 MIT License
 

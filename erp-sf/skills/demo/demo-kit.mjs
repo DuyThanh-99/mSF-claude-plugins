@@ -22,18 +22,19 @@
 //
 // Run it through sf-demo, never with node directly: sf-demo checks the org first. Run alone, the kit
 // still refuses an org that is not a local scratch org unless DEMO_CONFIRM_SHARED=1.
-// A failed check writes checks.json and check-failed.png and, when recording, still saves the partial
-// video so sf-demo can convert it. The frontdoor login URL carries a session: never printed or saved.
+// A failed check, or any step that throws (a selector that times out, a lost session), writes checks.json and
+// check-failed.png and, when recording, still saves the partial video so sf-demo can convert it. The frontdoor login URL carries a session: never printed or saved.
 import { execFileSync } from "child_process";
 import { createRequire } from "module";
 import fs from "fs";
-import os from "os";
 import path from "path";
 import { fileURLToPath } from "url";
+import { chromeForTesting } from "../../lib/chrome.mjs";
 
 const REPO = process.env.REPO_ROOT || process.cwd();
 const OUT = process.env.DEMO_OUT || process.cwd();
-const ORG = process.env.DEMO_ORG || "local_manabie";
+const LIB = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../lib/local-org.bash");
+const ORG = process.env.DEMO_ORG || execFileSync("bash", [LIB, "--default"], { encoding: "utf8" }).trim();
 const SIZE = { width: 1440, height: 900 };
 // Dry run (sf-demo --dry-run): same steps and checks, no video, no pauses.
 const DRY = process.env.DEMO_DRY === "1";
@@ -42,24 +43,11 @@ const wait = (page, ms) => page.waitForTimeout(DRY ? 0 : ms);
 // Same rule as the erp-sf guard and sf-demo: lib/local-org.bash.
 function refuseSharedOrg() {
     if (process.env.DEMO_CONFIRM_SHARED === "1") return;
-    const lib = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../lib/local-org.bash");
     try {
-        execFileSync("bash", [lib, ORG], { stdio: "ignore" });
+        execFileSync("bash", [LIB, ORG], { stdio: "ignore" });
     } catch {
         throw new Error(`'${ORG}' is not a local scratch org. Run the demo with sf-demo --org ${ORG} --confirm-shared after the user approves its writes.`);
     }
-}
-
-function chromeForTesting() {
-    const cache = path.join(os.homedir(), "Library/Caches/ms-playwright");
-    const dirs = fs.existsSync(cache)
-        ? fs.readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => b.split("-")[1] - a.split("-")[1])
-        : [];
-    for (const d of dirs) {
-        const exe = path.join(cache, d, "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing");
-        if (fs.existsSync(exe)) return exe;
-    }
-    return undefined; // let Playwright use its own browser
 }
 
 function loginUrl(sfPath) {
@@ -132,9 +120,17 @@ export async function openOrg({ path: sfPath = "/lightning/page/home", slowMo = 
     }
     page.on("load", () => render().catch(() => {}));
 
-    await page.goto(loginUrl(sfPath), { waitUntil: "domcontentloaded" });
-    await lightningReady(page);
-    const readyAt = (Date.now() - started) / 1000; // sf-demo trims the video to start here
+    let readyAt = 0; // sf-demo trims the video to start here
+    let closed = false;
+    let closing; // what close() returns; nothing may exit before it has saved the files
+    try {
+        await page.goto(loginUrl(sfPath), { waitUntil: "domcontentloaded" });
+        await lightningReady(page);
+    } catch (e) {
+        // The message can hold the login URL, which carries a session.
+        await fail("Open the org", e.message.split("\n")[0].replace(/https?:\/\/\S+/g, "<url>"));
+    }
+    readyAt = (Date.now() - started) / 1000;
 
     const d = {
         page,
@@ -182,6 +178,7 @@ export async function openOrg({ path: sfPath = "/lightning/page/home", slowMo = 
                 checks.push({ label, ok: true });
                 if (!DRY) await d.highlight(locator.first(), 900);
             } catch (e) {
+                if (closed) throw e; // highlight already failed the run
                 await fail(label, "not visible");
             }
         },
@@ -214,8 +211,41 @@ export async function openOrg({ path: sfPath = "/lightning/page/home", slowMo = 
         }
     };
 
+    // Any step that throws ends the run the way a failed check does, so its artifacts are kept.
+    for (const name of ["chapter", "caption", "highlight", "click", "fill", "goto", "hold"]) {
+        const step = d[name];
+        d[name] = async (...args) => {
+            try {
+                return await step(...args);
+            } catch (e) {
+                if (closed) throw e;
+                const target = typeof args[0] === "string" ? args[0] : String(args[0] ?? "");
+                await fail(`${name} ${target}`.trim(), e.message.split("\n")[0]);
+            }
+        };
+    }
+    // So does an error in the script itself, for example one thrown by d.page.
+    const onCrash = async (e) => {
+        if (!closed) await fail("Script error", String(e?.message ?? e).split("\n")[0]).catch((x) => console.error(x.message));
+        else {
+            await closing?.catch(() => {});
+            console.error(e?.message ?? e);
+        }
+        process.exit(1);
+    };
+    process.on("uncaughtException", onCrash);
+    process.on("unhandledRejection", (e) => {
+        // Closing the browser rejects every wait the script had pending, such as a waitForResponse. That is no failure.
+        if (closed && /has been closed|target closed/i.test(String(e?.message ?? e))) return;
+        onCrash(e);
+    });
+
     /** Close the browser; save checks.json and, when recording, demo.webm and chapters.json. */
-    async function close() {
+    function close() {
+        closed = true;
+        return (closing = save());
+    }
+    async function save() {
         const video = page.video();
         await context.close();
         await browser.close();

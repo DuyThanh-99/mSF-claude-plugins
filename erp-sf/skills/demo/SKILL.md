@@ -13,10 +13,10 @@ Each section's gate must hold before the next: the user approves the story (§2)
 
 ## 1. Org
 
-- With `--org`, use it. Without, list connected orgs (`sf org list --json`: alias, username, connected status) and ask which one, defaulting to `local_manabie`.
+- With `--org`, use it. Without, list connected orgs (`sf org list --json`: alias, username, connected status) and ask which one, defaulting to `${user_config.local_org}`. Before the first raw `sf data query` or `sf apex run`, load its skill ([`salesforce-checks.md`](../prd-to-feature/reference/salesforce-checks.md) § Raw sf commands).
 - `sf org display -o <alias>`. Expired session: ask the user to run `sf org login web -a <alias>` (for preprod, chain the login with the run as `erp-sf:org-investigate` describes; sessions expire within minutes).
 - **A shared org** (not a local scratch org: staging, preprod, a partner sandbox) is someone else's: the demo clicks through the real UI there, so every Save, Submit or Run in a scenario is a real write. Prefer records that already exist; list every write the scenarios make and every record you would create, and go ahead only after the user's yes for that org. Then pass `--confirm-shared` to every `sf-demo` call for that org (without it `sf-demo` exits 3), and expect the erp-sf guard to ask the user too. Run demos only through `sf-demo`, never `node demo.mjs`. Never change security or permission settings in a shared org; tell the user what to toggle.
-- The org must have the feature: for a shared org, check its installed package version contains the change (`erp-sf:org-investigate` § Pin the version). Not there yet: say so and stop.
+- The org must have the feature: for a shared org, check its installed package version contains the change ([`org-investigate`](../org-investigate/SKILL.md) step 3, **Pin the version**). Not there yet: say so and stop.
 
 ## 2. Scenarios
 
@@ -27,7 +27,7 @@ Each section's gate must hold before the next: the user approves the story (§2)
 
 ## 3. Data setup
 
-- Create only what the plan says is missing, the way [`../prd-to-feature/reference/verification.md`](../prd-to-feature/reference/verification.md) § Seeding describes, in the chosen org. When a step syncs to staging, run `mlocal sync` first (local org) and get the user's yes.
+- Create only what the plan says is missing, the way [`../prd-to-feature/reference/verification.md`](../prd-to-feature/reference/verification.md) § Seeding describes, in the chosen org. When a step syncs to staging, get the user's yes, then run `mlocal sync` first (local org; the guard asks before it).
 - Record every created ID in `data-setup.md` (org, object, ID, name, how created), for clean-up later.
 
 ## 4. Data verification

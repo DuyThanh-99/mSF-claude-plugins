@@ -1,16 +1,18 @@
 ---
 name: verify
-description: Drive a change end-to-end in the local_manabie scratch org UI (headless Playwright via sf frontdoor login). Use when verifying Salesforce UI/Apex changes at runtime.
+description: Drive a change end-to-end in the local scratch org UI (headless Playwright via sf frontdoor login). Use when verifying Salesforce UI/Apex changes at runtime.
 ---
 
 # Verify in the local scratch org
 
+The org is `${user_config.local_org}`. Before the first raw `sf data query` or `sf apex run`, and before writing a `package.xml` for a `--metadata-dir` deploy, load its skill ([`salesforce-checks.md`](../prd-to-feature/reference/salesforce-checks.md) § Raw sf commands).
+
 ## Login (headless, no Chrome extension needed)
 - The repo's Playwright (`node_modules/playwright`) expects a browser revision that is not downloaded.
-  Launch with the cached Chrome for Testing instead:
-  `chromium.launch({ headless: true, executablePath: '~/Library/Caches/ms-playwright/chromium-1248/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing' })`
-- Log in like `tests/utils/auth.ts`: `sf org open -o local_manabie --path "<path>" --url-only --json` and `page.goto(result.url)`. Never print the URL (it carries a session).
-- Run scripts from the repo root with `NODE_PATH=$PWD/node_modules node <script>` (keep the script in the scratchpad).
+  Launch with the newest cached Chrome for Testing instead: `node "$(erp-sf-root)/lib/chrome.mjs"` prints its path;
+  pass it as `chromium.launch({ headless: true, executablePath: process.env.CHROME })`. Nothing printed: leave `executablePath` out.
+- Log in like `tests/utils/auth.ts`: `sf org open -o ${user_config.local_org} --path "<path>" --url-only --json` and `page.goto(result.url)`. Never print the URL (it carries a session).
+- Run scripts from the repo root with `CHROME="$(node "$(erp-sf-root)/lib/chrome.mjs")" NODE_PATH=$PWD/node_modules node <script>` (keep the script in the scratchpad).
 
 ## Org gotchas
 - The org is namespaced (`MANAERP`): queries and anonymous Apex need `MANAERP__` prefixes; list view

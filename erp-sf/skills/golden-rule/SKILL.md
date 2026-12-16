@@ -8,7 +8,7 @@ argument-hint: "[--all]"
 Run `golden-rule $ARGUMENTS` (on the Bash PATH) from the erp-salesforce repo root.
 
 Report the result in this shape:
-- **Scope** and how many Ext names were checked.
+- **Scope** and how many Ext names were checked. An Ext object or field whose name Main also has is skipped, and the last line says so.
 - **Violations**: each Ext component with its Main file:line hits. For each, say whether it is a compile-time reference (breaks the Main build) or a runtime string (breaks only when Ext is absent), and the fix the placement rules give (move the referrer to Ext, clone it as `…Ext`, or drop the reference).
 - **Override guard** result.
 

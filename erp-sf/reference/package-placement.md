@@ -122,11 +122,8 @@ Before moving an existing component, find it in the module's move plan, where ea
 
 1. Classify every new file with "Decide". Record its target and reason in the TDD and the PR.
 2. Put the UI in Ext only when nothing in Main references it and its users can get access (see "Access").
-3. Run the golden-rule check: nothing that stays in Main may name an Ext item.
-   ```bash
-   git grep -n -w <ExtName> -- packages/ ':(exclude)packages/*-ext/**'   # expect no hits
-   ```
-4. Grant new metadata in the 3 v2 sets, as `permission-set-check` requires.
+3. Run `golden-rule` (on the Bash PATH in Claude Code): nothing that stays in Main may name an Ext item. It includes uncommitted and untracked files, and exits 0 when clean.
+4. Grant new metadata in the 3 v2 sets, as `permission-set-check` requires; `perm-check` runs the same check on the branch.
 
 ### Move a trigger and its Apex to Ext
 

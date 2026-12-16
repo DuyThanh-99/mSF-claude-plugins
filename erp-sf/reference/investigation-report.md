@@ -15,7 +15,7 @@ Each item: the command or query, and the lines of output that prove it. Record I
 Files changed (not committed), or the proposed change when nothing was changed yet. For org data or config, the exact steps for a human to run.
 
 ## Verification
-What ran and its result: local test class, golden-rule, erp-sf:verify, a reproduction on local_manabie.
+What ran and its result: local test class, golden-rule, erp-sf:verify, a reproduction on the local org.
 
 ## Next step
 Re-run CI / push the fix / upgrade the org to <version> / hand to prd-to-feature / ask <person>.

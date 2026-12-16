@@ -1,9 +1,28 @@
 #!/usr/bin/env bash
 # Starts the Salesforce DX MCP server with whatever node/npx is available (nvm installs are not on a GUI PATH).
+#   sf-mcp --orgs <alias,alias> --toolsets <a,b>
+# The guard hooks only see the Bash tool, so a server that can write (any toolset beyond data) starts only
+# when every org it gets is a local scratch org (lib/local-org.bash).
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
-if ! command -v npx >/dev/null; then
-  nvm_bin=$(ls -d "$HOME"/.nvm/versions/node/*/bin 2>/dev/null | sort -V | tail -1)
-  [ -n "$nvm_bin" ] && export PATH="$nvm_bin:$PATH"
+lib="$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd)"
+# shellcheck source=../lib/env.bash
+source "$lib/env.bash"
+# shellcheck source=../lib/local-org.bash
+source "$lib/local-org.bash"
+
+orgs=""; toolsets=""; prev=""
+for a in "$@"; do
+  case "$prev" in --orgs) orgs=$a ;; --toolsets) toolsets=$a ;; esac
+  case "$a" in --orgs=*) orgs=${a#--orgs=} ;; --toolsets=*) toolsets=${a#--toolsets=} ;; esac
+  prev=$a
+done
+if [ "$toolsets" != data ]; then
+  IFS=',' read -r -a list <<<"$orgs"
+  [ ${#list[@]} -gt 0 ] || { echo "sf-mcp: no --orgs given" >&2; exit 1; }
+  for o in "${list[@]}"; do
+    o=${o// /}
+    org_is_local "$o" || { echo "sf-mcp: '$o' is not a local scratch org, so the read/write server won't start on it. Set the erp-sf option local_org to your scratch org; shared orgs go in shared_read_orgs (SOQL only)." >&2; exit 1; }
+  done
 fi
-command -v npx >/dev/null || { echo "sf-mcp: npx not found; install Node.js" >&2; exit 1; }
+ensure_program npx || { echo "sf-mcp: npx not found; install Node.js" >&2; exit 1; }
 exec npx -y @salesforce/mcp@0.30.15 "$@"

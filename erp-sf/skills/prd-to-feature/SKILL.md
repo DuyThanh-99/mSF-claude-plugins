@@ -16,7 +16,7 @@ Three ideas run through every phase:
 
 - Commit, push, and open or update PRs only when the user asks. Staging is not permission to commit.
 - On shared orgs (dev-staging, staging, preprod, prod) run read-only queries and reports only.
-- Ask before any action that writes test data to a shared backend (local_manabie syncs to staging).
+- Ask before any action that writes test data to a shared backend (the local org syncs to staging).
 - Keep existing stashes. Back up before you stash, rebase or reset.
 - Keep docs out of staged changes: `CLAUDE.md`, `GLOSSARY.md`, `docs/adr/`, `.scratch/`, and personal files.
 - Keep the build and release flow as it is (`build_package.bash`, pre/post-install scripts, workflows). Raise flow problems with the user instead of editing them in a feature PR.
@@ -61,13 +61,13 @@ Review each report before the next phase: placement, annotations, tests, open qu
 
 ## Phase 4: Static checks
 
-Run every check in [reference/salesforce-checks.md](reference/salesforce-checks.md) § Static checks: Jest, Prettier on touched files only, XML lint, permission-set check, sharing scan, golden-rule grep, annotation audit.
+Run every check in [reference/salesforce-checks.md](reference/salesforce-checks.md) § Static checks: Jest, Prettier on touched files only, XML lint, `perm-check`, sharing scan, `golden-rule`, annotation audit.
 
 **Done:** every check passes, or each failure is explained as pre-existing with its evidence.
 
-## Phase 5: Deploy and Apex tests on local_manabie
+## Phase 5: Deploy and Apex tests on the local org
 
-Deploy with the temp-project method and run the feature's test classes with coverage ([reference/salesforce-checks.md](reference/salesforce-checks.md) § Deploy, § Apex tests).
+The local org is `${user_config.local_org}`. Load the skills in [reference/salesforce-checks.md](reference/salesforce-checks.md) § Raw sf commands, then deploy with the temp-project method and run the feature's test classes with coverage (§ Deploy, § Apex tests).
 
 **Done:** all feature test classes pass. Coverage of each new or changed class is recorded. Main tests alone cover the Main classes at 75 % or more (Main must pass without Ext).
 

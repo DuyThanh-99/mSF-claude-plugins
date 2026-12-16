@@ -1,6 +1,6 @@
 # Story point estimate (step 6)
 
-LT points child issues on the scale **1, 2, 3, 5** in `customfield_10026`. Score every proposed **Feature**. **Demo** is always **1**.
+LT points child issues on the scale **1, 2, 3, 5** in `customfield_10026`. Score every proposed **Feature**. The **TDD** and **Demo** children are always **1**.
 
 ## 1. Find what each story touches
 
@@ -28,7 +28,7 @@ When several stories share one engine (for example period splitting), the first 
 | 7–8 | **5** | LT-113322 clone product data logic; LT-113325 clone UI and validation |
 | 9–10 | **5, split suggested** | Propose in the preview how to split it (which ACs go where). Add rows only if the user accepts |
 
-The scale stops at 5; never propose 8. A spike, QA or other extra row is a suggestion in the preview notes, never an automatic proposal row: the fixed rule stays one Feature per User Story plus one Demo.
+The scale stops at 5; never propose 8. A spike, QA or other extra row is a suggestion in the preview notes, never an automatic proposal row: the fixed rule stays one Feature per User Story plus one TDD child and one Demo.
 
 ## 4. Show it in the preview
 

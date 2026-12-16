@@ -1,18 +1,19 @@
 {
   "name": "erp-sf",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Helpers for the erp-salesforce repo",
+  "license": "MIT",
   "userConfig": {
     "local_org": {
       "type": "string",
       "title": "Local scratch org",
-      "description": "Alias the sf-local MCP server may read and write (deploy, data, tests, permission sets).",
+      "description": "Alias of your local scratch org. Skills, sf-demo, mlocal and the read/write sf-local MCP server use it. It must be a scratch org: sf-local refuses to start on any other.",
       "default": "local_manabie"
     },
     "local_org_prefixes": {
       "type": "string",
       "title": "Local org alias prefixes",
-      "description": "Comma-separated alias prefixes the shared-org guard treats as local scratch orgs. Usernames ending in @example.com are always local.",
+      "description": "Comma-separated alias prefixes treated as local scratch orgs when sf doesn't know the alias yet. A known org counts as local only if sf recorded it as a scratch org or its username ends in @example.com.",
       "default": "local_"
     },
     "shared_read_orgs": {
@@ -20,6 +21,12 @@
       "title": "Shared orgs for read-only queries",
       "description": "Comma-separated aliases the sf-shared MCP server may query with SOQL only.",
       "default": "staging,preprod"
+    },
+    "tdd_folder": {
+      "type": "string",
+      "title": "Confluence folder for TDDs",
+      "description": "Id of the Confluence folder where create-tdd saves drafts and that sprint-planner links from the TDD task.",
+      "default": "1351450670"
     },
     "salesforce_telemetry": {
       "type": "boolean",

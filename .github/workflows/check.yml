@@ -1,0 +1,33 @@
+name: check
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: macos-latest   # for /bin/bash 3.2, which the hooks and tools run under
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install shellcheck
+      - run: tests/run.sh
+  version:
+    # GitHub installs stay on the old version until it changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - env:
+          BASE: origin/${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          rc=0; git diff --quiet "$BASE...HEAD" -- erp-sf || rc=$?
+          case $rc in 0) echo "erp-sf is unchanged"; exit 0 ;; 1) ;; *) exit $rc ;; esac
+          version() { git show "$1:erp-sf/.claude-plugin/plugin.json" | jq -er .version || { echo "::error::no plugin version in $1" >&2; return 1; }; }
+          old=$(version "$BASE"); new=$(version HEAD)
+          echo "version: $old -> $new"
+          [ "$old" != "$new" ] && [ "$(printf '%s\n' "$old" "$new" | sort -V | tail -1)" = "$new" ] \
+            || { echo "::error file=erp-sf/.claude-plugin/plugin.json::erp-sf changed, so raise its version above $old"; exit 1; }

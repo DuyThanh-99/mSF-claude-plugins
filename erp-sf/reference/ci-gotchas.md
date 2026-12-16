@@ -1,6 +1,6 @@
 # CI gotchas
 
-Known erp-salesforce CI failures, shared by `erp-sf:ci-fix` and `erp-sf:prd-to-feature`. Match the symptom before changing code. When a run teaches a new one, add a row (symptom as it appears in the log, cause, what to do, ticket or PR).
+Known erp-salesforce CI failures, shared by `erp-sf:ci-fix` and `erp-sf:prd-to-feature`. Match the symptom before changing code. A new one gets a row (symptom as it appears in the log, cause, what to do, ticket or PR) in the plugin repo, not in an installed copy: `erp-sf:ci-fix` step 7 says how.
 
 Read the failing job's log and its deploy report first. Deploy reports on dev-staging are read-only: `sf project deploy report -o staging --job-id <0Af…> --json`, run from `/private/tmp`.
 
