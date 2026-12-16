@@ -13,7 +13,7 @@ rows() {  # label, test operator, number, query
   chk "$1" $r
 }
 p=$(apex_report "$ML_CODE/steps/90-probe.apex")
-echo "$p" | grep -q "probe|400|.*missing_student_id" && r=1 || r=0; chk "authenticated callout (JWT) -> 400 missing_student_id" $r
+grep -q "probe|400|.*missing_student_id" <<<"$p" && r=1 || r=0; chk "authenticated callout (JWT) -> 400 missing_student_id" $r
 rows "exactly one current academic year" = 1 "SELECT Id FROM MANAERP__Academic_Year__c WHERE MANAERP__Current_Academic_Year__c=true"
 rows "products on current AY, still available" -ge 1 "SELECT Id FROM MANAERP__Product__c WHERE MANAERP__Available_Until__c >= TODAY AND MANAERP__Academic_Year__r.MANAERP__Current_Academic_Year__c=true"
 rows "billing period covers today" -ge 1 "SELECT Id FROM MANAERP__Billing_Period__c WHERE MANAERP__Start_Date__c <= TODAY AND MANAERP__End_Date__c >= TODAY"

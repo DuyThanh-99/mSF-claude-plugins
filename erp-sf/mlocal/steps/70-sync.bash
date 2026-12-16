@@ -40,5 +40,5 @@ done
 rm -f "$batch" "$tmpb"
 echo "$res"
 if grep -q "^offering-" <<<"$res"; then warn "some offerings failed (see above)"; rc=2; fi
-grep -E "^known" <<<"$res" | grep -vF 'missing=()' | grep -q . && warn "staging does not know some ids (missing=...)"
+[ -z "$(grep -E "^known" <<<"$res" | grep -vF 'missing=()')" ] || warn "staging does not know some ids (missing=...)"
 exit $rc
